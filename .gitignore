@@ -19,3 +19,10 @@ Thumbs.db
 # Logs & Temporary files
 *.log
 .system_generated/
+
+# Local databases & environment secrets
+*.db
+*.sqlite
+*.sqlite3
+.env
+
