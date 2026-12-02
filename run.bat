@@ -1,182 +1,100 @@
 @echo off
 setlocal enabledelayedexpansion
-title Smart Flight Booking Assistant Launcher
-
-:: Set window size and appearance
+title AeroMetrics - Smart Flight Booking Assistant
 color 0B
+
 echo ======================================================================
-echo        SMART FLIGHT BOOKING ASSISTANT - PORTABLE LAUNCHER
+echo        AEROMETRICS - SMART FLIGHT BOOKING ASSISTANT LAUNCHER
 echo ======================================================================
 echo.
 
-:: 1. Navigate to script's own folder dynamically (Zero hardcoded paths)
+:: 1. Navigate to project root dynamically
 cd /d "%~dp0"
-echo [*] Working Directory: %CD%
+echo [*] Project Directory: %CD%
 
-:: Ensure logs directory exists
-if not exist "%~dp0logs" (
-    mkdir "%~dp0logs" >nul 2>&1
-)
+if not exist "%~dp0logs" mkdir "%~dp0logs" >nul 2>&1
 set "LOG_FILE=%~dp0logs\startup.log"
-echo [STARTUP %DATE% %TIME%] Initiating Smart Flight Booking Assistant launcher > "%LOG_FILE%"
+echo [STARTUP %DATE% %TIME%] Launcher started > "%LOG_FILE%"
 
-:: 2. Resolve Host Python Interpreter (Check py launcher, python, python3)
+:: 2. Detect Python (py, python, python3)
 set "HOST_PYTHON="
-
-:: Try Windows standard Python launcher 'py'
-py -c "import sys; assert sys.version_info >= (3, 9)" >> "%LOG_FILE%" 2>&1
-if !errorlevel! equ 0 (
-    set "HOST_PYTHON=py"
-    echo [*] Detected Python Launcher: py
-    echo [*] Detected Python Launcher: py >> "%LOG_FILE%"
-)
-
-:: Try 'python' on PATH if py was not found
-if not defined HOST_PYTHON (
-    python -c "import sys; assert sys.version_info >= (3, 9)" >> "%LOG_FILE%" 2>&1
-    if !errorlevel! equ 0 (
-        set "HOST_PYTHON=python"
-        echo [*] Detected system Python: python
-        echo [*] Detected system Python: python >> "%LOG_FILE%"
-    )
-)
-
-:: Try 'python3' on PATH
-if not defined HOST_PYTHON (
-    python3 -c "import sys; assert sys.version_info >= (3, 9)" >> "%LOG_FILE%" 2>&1
-    if !errorlevel! equ 0 (
-        set "HOST_PYTHON=python3"
-        echo [*] Detected system Python: python3
-        echo [*] Detected system Python: python3 >> "%LOG_FILE%"
+for %%P in (py python python3) do (
+    if not defined HOST_PYTHON (
+        %%P -c "import sys; assert sys.version_info >= (3, 9)" >> "%LOG_FILE%" 2>&1
+        if !errorlevel! equ 0 (
+            set "HOST_PYTHON=%%P"
+        )
     )
 )
 
 if not defined HOST_PYTHON (
-    echo.
-    echo ======================================================================
-    echo [ERROR] No compatible Python installation found on this laptop!
-    echo.
-    echo This project requires Python 3.9, 3.10, 3.11, 3.12, 3.13, or 3.14.
-    echo.
-    echo How to fix:
-    echo  1. Download Python from: https://www.python.org/downloads/
-    echo  2. IMPORTANT: During installation, CHECK the box:
-    echo     [X] "Add Python to PATH" or "Use py launcher"
-    echo  3. Re-run run.bat after installation.
-    echo ======================================================================
-    echo [ERROR] No compatible Python installation found >> "%LOG_FILE%"
-    echo.
+    echo [ERROR] Python 3.9+ not found on this machine.
+    echo Please install Python from https://www.python.org/downloads/ and check "Add Python to PATH".
     pause
     exit /b 1
 )
+echo [*] Using Python: !HOST_PYTHON!
 
-:: Display detected host Python version
-for /f "delims=" %%v in ('!HOST_PYTHON! -c "import sys; print(f'{sys.version_info.major}.{sys.version_info.minor}.{sys.version_info.micro}')"') do set "HOST_VER=%%v"
-echo [*] Host Python Version: !HOST_VER!
-echo [*] Host Python Version: !HOST_VER! >> "%LOG_FILE%"
-
-:: 3. Select Python Runtime (Check Host Python packages vs isolated venv)
-:: First test if host python already has all requirements
+:: 3. Use host Python if all dependencies are present, otherwise use/create .\venv
 set "RUN_PYTHON="
 !HOST_PYTHON! -c "import fastapi, uvicorn, pydantic, pandas, joblib, sklearn" >> "%LOG_FILE%" 2>&1
 if !errorlevel! equ 0 (
     set "RUN_PYTHON=!HOST_PYTHON!"
-    echo [*] Host Python has all required dependencies ready. Using host environment.
-    echo [*] Selected RUN_PYTHON: Host Python >> "%LOG_FILE%"
-)
-
-:: If host python is missing dependencies, manage local isolated venv
-if not defined RUN_PYTHON (
-    echo [*] Checking local virtual environment...
+    echo [*] Dependencies verified in host Python.
+) else (
     set "VENV_PYTHON=%~dp0venv\Scripts\python.exe"
-    set "REBUILD_VENV=0"
-
     if not exist "!VENV_PYTHON!" (
-        set "REBUILD_VENV=1"
-        echo [*] Virtual environment not found. Preparing automatic setup...
-    ) else (
-        "!VENV_PYTHON!" -c "import fastapi, uvicorn, pydantic, pandas, joblib, sklearn" >> "%LOG_FILE%" 2>&1
-        if !errorlevel! neq 0 (
-            set "REBUILD_VENV=1"
-            echo [NOTICE] Existing venv is incomplete or from another machine. Re-creating...
-        )
-    )
-
-    if "!REBUILD_VENV!"=="1" (
-        echo [*] Creating isolated virtual environment in .\venv ...
-        if exist "%~dp0venv" (
-            rmdir /s /q "%~dp0venv" >> "%LOG_FILE%" 2>&1
-        )
+        echo [*] Creating virtual environment in .\venv ...
         !HOST_PYTHON! -m venv "%~dp0venv" >> "%LOG_FILE%" 2>&1
         if !errorlevel! neq 0 (
-            echo [ERROR] Failed to create virtual environment!
-            echo Check "%LOG_FILE%" for details.
+            echo [ERROR] Failed to create virtual environment.
             pause
             exit /b 1
         )
-        echo [*] Installing required packages from requirements.txt ...
-        "!VENV_PYTHON!" -m pip install --upgrade pip >> "%LOG_FILE%" 2>&1
+    )
+    "!VENV_PYTHON!" -c "import fastapi, uvicorn, pydantic, pandas, joblib, sklearn" >> "%LOG_FILE%" 2>&1
+    if !errorlevel! neq 0 (
+        echo [*] Installing dependencies from requirements.txt ...
         "!VENV_PYTHON!" -m pip install -r "%~dp0requirements.txt" >> "%LOG_FILE%" 2>&1
         if !errorlevel! neq 0 (
-            echo.
-            echo [ERROR] Package installation failed!
-            echo Please ensure you have an active internet connection on first startup.
+            echo [ERROR] Failed to install dependencies. Check logs\startup.log.
             pause
             exit /b 1
         )
-        echo [*] Dependencies installed successfully.
     )
     set "RUN_PYTHON=!VENV_PYTHON!"
+    echo [*] Dependencies verified in .\venv.
 )
 
-:: 4. Verify Essential Files
+:: 4. Verify ML model exists
 if not exist "%~dp0backend\flight_price_rf_pipeline_v2.pkl" (
-    if not exist "%~dp0backend\flight_price_rf_pipeline.pkl" (
-        echo.
-        echo [ERROR] Model file not found in %~dp0backend!
-        echo [ERROR] Model file missing >> "%LOG_FILE%"
-        pause
-        exit /b 1
-    )
+    echo [ERROR] Model file backend\flight_price_rf_pipeline_v2.pkl not found!
+    pause
+    exit /b 1
 )
-if not exist "%~dp0backend\duration_lookup.json" (
-    echo [WARN] duration_lookup.json missing; backend will use static fallbacks.
-    echo [WARN] duration_lookup.json missing >> "%LOG_FILE%"
-)
-echo [*] Core ML Model and data lookup files verified.
 
-:: 5. Clean Port Collisions safely (Port 8000 and 5500)
-echo [*] Checking local port availability...
+:: 5. Free ports 8000 and 5500 if already in use
+echo [*] Checking ports 8000 and 5500...
 for /f "tokens=5" %%a in ('netstat -aon ^| findstr ":8000 " ^| findstr "LISTENING"') do (
-    if not "%%a"=="0" (
-        echo [*] Releasing port 8000 - occupied by PID %%a
-        echo [*] Terminating PID %%a on port 8000 >> "%LOG_FILE%"
-        taskkill /F /PID %%a >> "%LOG_FILE%" 2>&1
-    )
+    if not "%%a"=="0" taskkill /F /PID %%a >nul 2>&1
 )
 for /f "tokens=5" %%a in ('netstat -aon ^| findstr ":5500 " ^| findstr "LISTENING"') do (
-    if not "%%a"=="0" (
-        echo [*] Releasing port 5500 - occupied by PID %%a
-        echo [*] Terminating PID %%a on port 5500 >> "%LOG_FILE%"
-        taskkill /F /PID %%a >> "%LOG_FILE%" 2>&1
-    )
+    if not "%%a"=="0" taskkill /F /PID %%a >nul 2>&1
 )
 
-:: 6. Start FastAPI Backend Server
-echo.
-echo [1/3] Starting FastAPI Backend on port 8000...
-start "Flight Assistant Backend (FastAPI)" cmd /k "cd /d "%~dp0backend" && !RUN_PYTHON! -m uvicorn main:app --port 8000 --host 127.0.0.1"
+:: 6. Start Backend and Frontend servers
+echo [1/3] Starting FastAPI Backend on http://127.0.0.1:8000 ...
+start "AeroMetrics Backend (FastAPI)" cmd /k "cd /d "%~dp0backend" && !RUN_PYTHON! -m uvicorn main:app --port 8000 --host 127.0.0.1"
 
-:: 7. Start Frontend Static Server
-echo [2/3] Starting Frontend Server on port 5500...
-start "Flight Assistant Frontend (Server)" cmd /k "cd /d "%~dp0frontend" && !RUN_PYTHON! serve.py 5500"
+echo [2/3] Starting Frontend Server on http://127.0.0.1:5500 ...
+start "AeroMetrics Frontend (HTTP)" cmd /k "cd /d "%~dp0frontend" && !RUN_PYTHON! serve.py 5500"
 
-:: 8. Active Health Check Polling Loop (up to 15 seconds)
-echo [3/3] Waiting for backend services to initialize...
+:: 7. Wait for Backend /health
+echo [3/3] Waiting for backend health check...
 set "READY=0"
 for /L %%i in (1,1,15) do (
     if !READY! equ 0 (
-        !RUN_PYTHON! -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=1)" >> "%LOG_FILE%" 2>&1
+        !RUN_PYTHON! -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=1)" >nul 2>&1
         if !errorlevel! equ 0 (
             set "READY=1"
         ) else (
@@ -186,27 +104,20 @@ for /L %%i in (1,1,15) do (
 )
 
 if !READY! equ 1 (
-    echo [*] Backend health check PASSED - http://127.0.0.1:8000/health is responsive.
-    echo [*] Backend health check PASSED >> "%LOG_FILE%"
     echo.
     echo ======================================================================
-    echo   SUCCESS: Smart Flight Booking Assistant is LIVE!
-    echo   Frontend Web Application : http://127.0.0.1:5500/index.html
-    echo   FastAPI REST API Docs    : http://127.0.0.1:8000/docs
+    echo   SUCCESS: AeroMetrics is LIVE!
+    echo   Frontend : http://127.0.0.1:5500/index.html
+    echo   API Docs : http://127.0.0.1:8000/docs
     echo ======================================================================
-    echo.
-    echo Launching default web browser...
     start http://127.0.0.1:5500/index.html
 ) else (
     echo.
-    echo [WARNING] Backend did not respond within 15 seconds.
-    echo [WARNING] Backend did not respond within 15 seconds >> "%LOG_FILE%"
-    echo Please inspect the "Flight Assistant Backend (FastAPI)" window for errors.
-    echo Opening frontend anyway: http://127.0.0.1:5500/index.html
+    echo [WARNING] Backend did not respond within 15 seconds. Check the Backend window.
     start http://127.0.0.1:5500/index.html
 )
 
 echo.
-echo Press any key to exit this launcher window (servers will continue running in their own windows)...
+echo Press any key to close this launcher window...
 pause >nul
 exit /b 0
