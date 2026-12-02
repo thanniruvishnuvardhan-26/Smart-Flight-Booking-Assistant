@@ -236,12 +236,12 @@ function formatSlotWithIcon(slot) {
 }
 
 const AIRLINE_IMAGES = {
-  "Air India": "assets/airlines/air_india.jpg",
-  "Indigo": "assets/airlines/indigo.jpg",
-  "SpiceJet": "assets/airlines/spicejet.jpg",
-  "AirAsia": "assets/airlines/airasia.jpg",
-  "GO_FIRST": "assets/airlines/go_first.jpg",
-  "Vistara": "assets/airlines/vistara.jpg"
+  "Air India": "assets/airlines/air-india-logo.webp",
+  "Indigo": "assets/airlines/indigo.png",
+  "SpiceJet": "assets/airlines/SpiceJet-Logo.png",
+  "AirAsia": "assets/airlines/air%20asia.png",
+  "GO_FIRST": "assets/airlines/Go_First_RGB_Logo_1_reduced.jpg",
+  "Vistara": "assets/airlines/vistara.webp"
 };
 
 function getAirlineImage(airline) {
@@ -1435,7 +1435,7 @@ function renderSmartFlightCards(options) {
       <div class="card animate-card" onclick="selectFlightOptionByIndex(${idx})" style="padding: 14px 18px; cursor: pointer; border: 2px solid ${isSelected ? '#2563EB' : '#E2E8F0'}; background: ${isSelected ? '#F8FAFC' : '#FFFFFF'}; transition: all 0.2s;">
         <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 14px;">
           <div style="display: flex; align-items: center; gap: 14px; flex: 1; min-width: 240px;">
-            <img src="${imgSrc}" alt="${opt.airline} aircraft" onerror="this.onerror=null; this.src='assets/airlines/generic_aircraft.jpg';" style="width: 112px; height: 74px; object-fit: cover; border-radius: 8px; border: 1px solid #E2E8F0; flex-shrink: 0; background: #EFF6FF;" />
+            <img src="${imgSrc}" alt="${opt.airline} logo" onerror="this.onerror=null; this.src='assets/airlines/generic_aircraft.jpg';" style="width: 112px; height: 74px; object-fit: contain; padding: 6px; border-radius: 8px; border: 1px solid #E2E8F0; flex-shrink: 0; background: #FFFFFF;" />
             <div>
               <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
                 <strong style="font-size: 16px; color: #0F172A;">${opt.airline}</strong>
