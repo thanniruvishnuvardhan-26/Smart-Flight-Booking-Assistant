@@ -204,42 +204,87 @@ async function updateDynamicFlightCalculation() {
   }
 }
 
-// Date Picker Sync with Days Left
+// Shared Date & Slot & Airline Visual Helpers
+function formatLocalDateISO(dateObj) {
+  const y = dateObj.getFullYear();
+  const m = String(dateObj.getMonth() + 1).padStart(2, "0");
+  const d = String(dateObj.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
+
+function calculateDaysLeftFromDate(dateStr) {
+  if (!dateStr) return null;
+  const parts = String(dateStr).split("-");
+  if (parts.length !== 3) return null;
+  const selected = new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]));
+  const now = new Date();
+  const todayLocal = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  return Math.round((selected - todayLocal) / (1000 * 60 * 60 * 24));
+}
+
+const TIME_SLOT_LABELS = {
+  "Early_Morning": "🌅 Early Morning (04:00–08:00)",
+  "Morning": "☀️ Morning (08:00–12:00)",
+  "Afternoon": "🌤️ Afternoon (12:00–16:00)",
+  "Evening": "🌇 Evening (16:00–20:00)",
+  "Night": "🌙 Night (20:00–00:00)",
+  "Late_Night": "🌃 Late Night (00:00–04:00)"
+};
+
+function formatSlotWithIcon(slot) {
+  return TIME_SLOT_LABELS[slot] || slot;
+}
+
+const AIRLINE_IMAGES = {
+  "Air India": "assets/airlines/air_india.jpg",
+  "Indigo": "assets/airlines/indigo.jpg",
+  "SpiceJet": "assets/airlines/spicejet.jpg",
+  "AirAsia": "assets/airlines/airasia.jpg",
+  "GO_FIRST": "assets/airlines/go_first.jpg",
+  "Vistara": "assets/airlines/vistara.jpg"
+};
+
+function getAirlineImage(airline) {
+  return AIRLINE_IMAGES[airline] || "assets/airlines/generic_aircraft.jpg";
+}
+
+// Date Picker Sync with Days Left (Reused by both Advanced and Smart Prediction)
 function initTravelDateSync() {
   const dateInput = document.getElementById("travel_date");
   const daysLeftInput = document.getElementById("days_left");
   if (!dateInput || !daysLeftInput) return;
 
-  // Set min date to today, max date to 50 days from today
   const today = new Date();
-  const minDate = today.toISOString().split("T")[0];
-  const maxDateObj = new Date();
-  maxDateObj.setDate(today.getDate() + 50);
-  const maxDate = maxDateObj.toISOString().split("T")[0];
+  const minDate = formatLocalDateISO(today);
+  const maxDateObj = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 50);
+  const maxDate = formatLocalDateISO(maxDateObj);
 
   dateInput.min = minDate;
   dateInput.max = maxDate;
 
-  // Set default date to today + days_left
-  const defaultDate = new Date();
-  defaultDate.setDate(today.getDate() + parseInt(daysLeftInput.value || 15, 10));
-  dateInput.value = defaultDate.toISOString().split("T")[0];
+  const defaultDate = new Date(today.getFullYear(), today.getMonth(), today.getDate() + parseInt(daysLeftInput.value || 15, 10));
+  dateInput.value = formatLocalDateISO(defaultDate);
 
   dateInput.addEventListener("change", () => {
-    const selectedDate = new Date(dateInput.value);
-    const timeDiff = selectedDate - new Date(today.toISOString().split("T")[0]);
-    const diffDays = Math.round(timeDiff / (1000 * 60 * 60 * 24));
-    if (diffDays >= 1 && diffDays <= 50) {
-      daysLeftInput.value = diffDays;
+    const diffDays = calculateDaysLeftFromDate(dateInput.value);
+    if (diffDays === null) return;
+    if (diffDays < 0) {
+      showToast("Past travel dates are not allowed.", "error");
+      return;
     }
+    if (diffDays > 50) {
+      showToast("Travel date exceeds the supported 1–50 day booking window.", "error");
+      return;
+    }
+    daysLeftInput.value = diffDays === 0 ? 1 : diffDays;
   });
 
   daysLeftInput.addEventListener("input", () => {
     const days = parseInt(daysLeftInput.value, 10);
     if (!isNaN(days) && days >= 1 && days <= 50) {
-      const newDate = new Date();
-      newDate.setDate(today.getDate() + days);
-      dateInput.value = newDate.toISOString().split("T")[0];
+      const now = new Date();
+      const newDate = new Date(now.getFullYear(), now.getMonth(), now.getDate() + days);
+      dateInput.value = formatLocalDateISO(newDate);
     }
   });
 }
@@ -1210,18 +1255,73 @@ function switchPredictionMode(mode) {
   }
 }
 
+let filteredSmartOptions = [];
+
 function initSmartPrediction() {
   const smartForm = document.getElementById("smartFlightForm");
+  const smartDateInput = document.getElementById("smart_travel_date");
+  const smartDaysBadge = document.getElementById("smartDaysLeftBadge");
   if (!smartForm) return;
+
+  // Initialize Smart Travel Date picker reusing local date logic
+  if (smartDateInput) {
+    const today = new Date();
+    const minDate = formatLocalDateISO(today);
+    const maxDateObj = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 50);
+    smartDateInput.min = minDate;
+    smartDateInput.max = formatLocalDateISO(maxDateObj);
+
+    const defaultDate = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 15);
+    smartDateInput.value = formatLocalDateISO(defaultDate);
+
+    const updateSmartDateBadge = () => {
+      if (!smartDaysBadge) return;
+      const diff = calculateDaysLeftFromDate(smartDateInput.value);
+      if (diff === null) {
+        smartDaysBadge.textContent = "Select date";
+      } else if (diff < 0) {
+        smartDaysBadge.textContent = "Past date invalid";
+        smartDaysBadge.style.background = "#FEE2E2";
+        smartDaysBadge.style.color = "#B91C1C";
+      } else if (diff > 50) {
+        smartDaysBadge.textContent = `${diff} days (>50 max)`;
+        smartDaysBadge.style.background = "#FEE2E2";
+        smartDaysBadge.style.color = "#B91C1C";
+      } else {
+        const effDays = diff === 0 ? 1 : diff;
+        smartDaysBadge.textContent = diff === 0 ? "Same day (1 day)" : `${effDays} days left`;
+        smartDaysBadge.style.background = "#EEF2FF";
+        smartDaysBadge.style.color = "#4338CA";
+      }
+    };
+
+    updateSmartDateBadge();
+    smartDateInput.addEventListener("change", updateSmartDateBadge);
+  }
 
   smartForm.addEventListener("submit", async (e) => {
     e.preventDefault();
     const source = document.getElementById("smart_source_city").value;
     const dest = document.getElementById("smart_destination_city").value;
-    const daysLeft = parseInt(document.getElementById("smart_days_left").value, 10);
+    const travelDate = smartDateInput ? smartDateInput.value : "";
 
     if (source === dest) {
       showToast("Source and destination city cannot be identical.", "error");
+      return;
+    }
+
+    if (!travelDate) {
+      showToast("Please select a valid travel date.", "error");
+      return;
+    }
+
+    const diffDays = calculateDaysLeftFromDate(travelDate);
+    if (diffDays === null || diffDays < 0) {
+      showToast("Past travel dates are not accepted. Please select today or a future date.", "error");
+      return;
+    }
+    if (diffDays > 50) {
+      showToast(`Selected date is ${diffDays} days ahead. Booking window supports 1–50 days.`, "error");
       return;
     }
 
@@ -1236,7 +1336,7 @@ function initSmartPrediction() {
         body: JSON.stringify({
           source_city: source,
           destination_city: dest,
-          days_left: daysLeft
+          travel_date: travelDate
         })
       });
 
@@ -1261,7 +1361,7 @@ function initSmartPrediction() {
         selectFlightOption(currentSmartOptions[0]);
       }
 
-      showToast(`Found ${currentSmartOptions.length} valid flight combinations for ${source} → ${dest}.`, "info");
+      showToast(`Found ${currentSmartOptions.length} valid flight combinations for ${source} → ${dest} (${travelDate}).`, "info");
     } catch (err) {
       console.error("Smart Search Error:", err);
       showToast(err.message, "error");
@@ -1301,6 +1401,7 @@ function applySmartFilters() {
     filtered.sort((a, b) => a.airline.localeCompare(b.airline));
   }
 
+  filteredSmartOptions = filtered;
   renderSmartFlightCards(filtered);
 }
 
@@ -1323,22 +1424,31 @@ function renderSmartFlightCards(options) {
       activeSelectedFlight.airline === opt.airline &&
       activeSelectedFlight.flight_class === opt.flight_class &&
       activeSelectedFlight.stops === opt.stops &&
-      activeSelectedFlight.departure_time === opt.departure_time;
+      activeSelectedFlight.departure_time === opt.departure_time &&
+      activeSelectedFlight.arrival_time === opt.arrival_time;
+
+    const imgSrc = getAirlineImage(opt.airline);
+    const depDisplay = formatSlotWithIcon(opt.departure_time);
+    const arrDisplay = formatSlotWithIcon(opt.arrival_time);
 
     return `
-      <div class="card animate-card" onclick="selectFlightOptionByIndex(${idx})" style="padding: 16px 20px; cursor: pointer; border: 2px solid ${isSelected ? '#2563EB' : '#E2E8F0'}; background: ${isSelected ? '#F8FAFC' : '#FFFFFF'}; transition: all 0.2s;">
-        <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px;">
-          <div>
-            <div style="display: flex; align-items: center; gap: 8px;">
-              <strong style="font-size: 16px; color: #0F172A;">${opt.airline}</strong>
-              <span class="badge-tag ${opt.flight_class === 'Business' ? 'amber' : 'emerald'}" style="font-size: 10.5px; padding: 2px 7px;">${opt.flight_class}</span>
-              <span class="badge-tag" style="background: #EEF2FF; color: #4338CA; font-size: 10.5px; padding: 2px 7px;">${opt.stops_label}</span>
-            </div>
-            <div style="font-size: 12.5px; color: #64748B; margin-top: 6px;">
-              🛫 Departs: <strong>${opt.departure_time}</strong> • 🛬 Arrives: <strong>${opt.arrival_time}</strong> • ⏱️ <strong>${opt.duration} hrs</strong>
+      <div class="card animate-card" onclick="selectFlightOptionByIndex(${idx})" style="padding: 14px 18px; cursor: pointer; border: 2px solid ${isSelected ? '#2563EB' : '#E2E8F0'}; background: ${isSelected ? '#F8FAFC' : '#FFFFFF'}; transition: all 0.2s;">
+        <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 14px;">
+          <div style="display: flex; align-items: center; gap: 14px; flex: 1; min-width: 240px;">
+            <img src="${imgSrc}" alt="${opt.airline} aircraft" onerror="this.onerror=null; this.src='assets/airlines/generic_aircraft.jpg';" style="width: 112px; height: 74px; object-fit: cover; border-radius: 8px; border: 1px solid #E2E8F0; flex-shrink: 0; background: #EFF6FF;" />
+            <div>
+              <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+                <strong style="font-size: 16px; color: #0F172A;">${opt.airline}</strong>
+                <span class="badge-tag ${opt.flight_class === 'Business' ? 'amber' : 'emerald'}" style="font-size: 10.5px; padding: 2px 7px;">${opt.flight_class}</span>
+                <span class="badge-tag" style="background: #EEF2FF; color: #4338CA; font-size: 10.5px; padding: 2px 7px;">${opt.stops_label}</span>
+              </div>
+              <div style="font-size: 12px; color: #475569; margin-top: 6px; line-height: 1.5;">
+                <div><strong>Departs:</strong> ${depDisplay}</div>
+                <div><strong>Arrives:</strong> ${arrDisplay} • ⏱️ <strong>${opt.duration} hrs</strong></div>
+              </div>
             </div>
           </div>
-          <div style="text-align: right;">
+          <div style="text-align: right; min-width: 110px;">
             <div style="font-size: 11px; text-transform: uppercase; color: #64748B; font-weight: 700;">Est. Fare</div>
             <div style="font-size: 20px; font-weight: 900; color: #2563EB;">₹ ${opt.predicted_price.toLocaleString("en-IN")}</div>
             <span style="font-size: 11px; color: #059669; font-weight: 600;">View Details →</span>
@@ -1350,9 +1460,33 @@ function renderSmartFlightCards(options) {
 }
 
 function selectFlightOptionByIndex(idx) {
-  if (currentSmartOptions[idx]) {
-    selectFlightOption(currentSmartOptions[idx]);
+  const chosen = filteredSmartOptions[idx] || currentSmartOptions[idx];
+  if (chosen) {
+    selectFlightOption(chosen);
     applySmartFilters();
+  }
+}
+
+function copyFareComparisonSummary() {
+  const list = filteredSmartOptions.length > 0 ? filteredSmartOptions : currentSmartOptions;
+  if (!list || list.length === 0) {
+    showToast("No flight options available to copy.", "error");
+    return;
+  }
+  const top = list.slice(0, 5);
+  const first = top[0];
+  const header = `AeroMetrics Fare Comparison Summary\nRoute: ${first.source_city} → ${first.destination_city} | Travel Date: ${first.travel_date || 'N/A'} (${first.days_left} days prior)\nTop ${top.length} Options (Sorted by Current Filter):\n--------------------------------------------------`;
+  const lines = top.map((o, i) =>
+    `${i + 1}. ${o.airline} (${o.flight_class}, ${o.stops_label}) | ${formatSlotWithIcon(o.departure_time)} -> ${formatSlotWithIcon(o.arrival_time)} | ${o.duration}h | Est. Fare: ₹${o.predicted_price.toLocaleString("en-IN")} (Range: ₹${o.lower_price.toLocaleString("en-IN")} - ₹${o.upper_price.toLocaleString("en-IN")})`
+  );
+  const summaryText = `${header}\n${lines.join("\n")}`;
+
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(summaryText)
+      .then(() => showToast("Fare comparison summary copied to clipboard!", "info"))
+      .catch(() => showToast("Unable to access clipboard.", "error"));
+  } else {
+    showToast("Clipboard API unavailable in this browser.", "error");
   }
 }
 
@@ -1380,10 +1514,10 @@ async function selectFlightOption(opt) {
   if (airlineVal) airlineVal.textContent = opt.airline;
   if (classVal) classVal.textContent = opt.flight_class;
   if (stopsVal) stopsVal.textContent = opt.stops_label;
-  if (depVal) depVal.textContent = opt.departure_time;
-  if (arrVal) arrVal.textContent = opt.arrival_time;
+  if (depVal) depVal.textContent = formatSlotWithIcon(opt.departure_time);
+  if (arrVal) arrVal.textContent = formatSlotWithIcon(opt.arrival_time);
   if (durVal) durVal.textContent = `${opt.duration} hrs`;
-  if (daysVal) daysVal.textContent = `${opt.days_left} days prior`;
+  if (daysVal) daysVal.textContent = opt.travel_date ? `${opt.travel_date} (${opt.days_left}d)` : `${opt.days_left} days prior`;
 
   // Reset feedback confirmation state
   const ack = document.getElementById("feedbackAck");

@@ -1,5 +1,37 @@
 # PROJECT CHANGELOG — SMART FLIGHT BOOKING ASSISTANT
 
+## Version 2.3.0 — December 2, 2026
+**Major Milestone: Stakeholders Representation, Date-Based Smart Prediction, Time Slot Icons & Airline Aircraft Photos**
+
+### 1. Travel Agents & Airline Industry / Airline Analysts Stakeholders
+- Added a dedicated **Project Stakeholders & Role Mapping** section inside `frontend/index.html` (`#page-about`, **About & Methodology**), clearly separating **Application Users** from **Academic & Development Stakeholders** with zero login/authentication.
+- **Travel Agents Card:** Highlights itinerary comparison, cheaper alternative discovery, and includes a one-click **"📋 Copy Fare Summary (Travel Agents)"** action in Smart Prediction (`copyFareComparisonSummary()`) that formats actual top prediction results for customers.
+- **Airline Industry / Airline Analysts Card:** Links directly to **Fare Insights** (`#insights`) and **Booking Trends** (`#trends`) for analyzing Economy vs. Business spreads, route pricing, and stop penalties.
+
+### 2. Travel Date Picker for Smart Prediction
+- Replaced manual `Days Left` input in Smart Prediction (`#smart_travel_date`) with a native calendar date picker.
+- Added shared local-date calculation (`calculateDaysLeftFromDate()`) in `frontend/script.js` reused across both Smart and Advanced Prediction.
+- Updated `SmartSearchRequest` and `/smart-prediction` in `backend/main.py` to authoritatively compute `days_left = (travel_date - today).days`, validating past dates (`HTTP 400`), dates beyond 50 days (`HTTP 400`), and mapping same-day departures (`0` days) to the minimum 1-day model window.
+
+### 3. Departure & Arrival Slot Visual Icons
+- Applied consistent visual symbols across Advanced Prediction dropdowns, Smart Prediction result cards, and Flight Inspection details:
+  - `🌅 Early Morning (04:00–08:00)`
+  - `☀️ Morning (08:00–12:00)`
+  - `🌤️ Afternoon (12:00–16:00)`
+  - `🌇 Evening (16:00–20:00)`
+  - `🌙 Night (20:00–00:00)`
+  - `🌃 Late Night (00:00–04:00)`
+
+### 4. Airline-Specific Aircraft Photos
+- Generated and stored local aircraft assets in `frontend/assets/airlines/`:
+  - `air_india.jpg`, `indigo.jpg`, `spicejet.jpg`, `airasia.jpg`, `go_first.jpg`, `vistara.jpg`, and `generic_aircraft.jpg` fallback.
+- Mapped each supported airline to its corresponding aircraft photograph in Smart Prediction result cards (`AIRLINE_IMAGES` + `onerror` fallback).
+
+### 5. `run.bat` Preservation
+- Verified `run.bat` remains **100% untouched**.
+
+---
+
 ## Version 2.2.0 — November 27, 2026
 **Major Milestone: Smart Prediction, Advanced Mode, Duration Hierarchy, MySQL Integration & Administrator Dashboard**
 

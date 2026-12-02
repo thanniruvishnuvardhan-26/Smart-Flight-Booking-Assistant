@@ -2,6 +2,7 @@
 import sys
 import os
 import json
+from datetime import date, datetime
 import numpy as np
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel, Field, validator
@@ -242,7 +243,8 @@ class FlightCalculationRequest(BaseModel):
 class SmartSearchRequest(BaseModel):
     source_city: str
     destination_city: str
-    days_left: int = Field(ge=1, le=50)
+    travel_date: Optional[str] = None
+    days_left: Optional[int] = Field(default=None, ge=1, le=50)
 
 class FeedbackRequest(BaseModel):
     prediction_id: Optional[int] = None
@@ -474,6 +476,37 @@ def smart_prediction(req: SmartSearchRequest):
             detail="Source city and destination city cannot be the same."
         )
 
+    # Authoritatively calculate days_left from travel_date on the backend
+    computed_days_left: Optional[int] = None
+    if req.travel_date is not None and str(req.travel_date).strip() != "":
+        try:
+            travel_dt = datetime.strptime(str(req.travel_date).strip(), "%Y-%m-%d").date()
+        except ValueError:
+            raise HTTPException(
+                status_code=400,
+                detail="Invalid travel_date format. Expected YYYY-MM-DD."
+            )
+        diff_days = (travel_dt - date.today()).days
+        if diff_days < 0:
+            raise HTTPException(
+                status_code=400,
+                detail="Past travel dates are not allowed. Please select today or a future date within 50 days."
+            )
+        if diff_days > 50:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Selected travel date is {diff_days} days ahead, which exceeds the supported 1–50 day booking window."
+            )
+        # Same-day travel (diff_days == 0) maps to minimum model window (1 day)
+        computed_days_left = 1 if diff_days == 0 else diff_days
+    elif req.days_left is not None:
+        computed_days_left = req.days_left
+    else:
+        raise HTTPException(
+            status_code=400,
+            detail="Travel date is required."
+        )
+
     route_key = f"{req.source_city}|{req.destination_city}"
     valid_combos = ROUTE_COMBINATIONS.get(route_key, [])
 
@@ -490,7 +523,7 @@ def smart_prediction(req: SmartSearchRequest):
         search_id = db_manager.record_search(
             source_city=req.source_city,
             destination_city=req.destination_city,
-            days_left=req.days_left,
+            days_left=computed_days_left,
             search_mode="Smart",
             combinations_found=len(valid_combos)
         )
@@ -518,7 +551,7 @@ def smart_prediction(req: SmartSearchRequest):
             "destination_city": req.destination_city,
             "class": combo["flight_class"],
             "duration": combo["duration"],
-            "days_left": req.days_left
+            "days_left": computed_days_left
         })
 
         flight_options.append({
@@ -531,7 +564,8 @@ def smart_prediction(req: SmartSearchRequest):
             "departure_time": combo["departure_time"],
             "arrival_time": combo["arrival_time"],
             "duration": combo["duration"],
-            "days_left": req.days_left,
+            "days_left": computed_days_left,
+            "travel_date": req.travel_date,
             "historical_flights_count": combo.get("historical_flights_count", 1)
         })
 
@@ -553,7 +587,8 @@ def smart_prediction(req: SmartSearchRequest):
         "search_id": search_id,
         "source_city": req.source_city,
         "destination_city": req.destination_city,
-        "days_left": req.days_left,
+        "travel_date": req.travel_date,
+        "days_left": computed_days_left,
         "total_combinations": len(flight_options),
         "options": flight_options
     }

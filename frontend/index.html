@@ -428,10 +428,13 @@
                     </select>
                   </div>
 
-                  <!-- Days Left -->
+                  <!-- Travel Date (Replaces manual Days Left) -->
                   <div class="form-group">
-                    <label class="form-label" for="smart_days_left">Days Left Before Booking (1-50)</label>
-                    <input type="number" class="input-control" id="smart_days_left" min="1" max="50" value="15" required>
+                    <label class="form-label" for="smart_travel_date">
+                      Travel Date
+                      <span id="smartDaysLeftBadge" class="badge-tag" style="padding: 2px 7px; font-size: 10px; margin-left: 6px; background: #EEF2FF; color: #4338CA;">15 days left</span>
+                    </label>
+                    <input type="date" class="input-control" id="smart_travel_date" required>
                   </div>
 
                   <!-- Search Button -->
@@ -453,9 +456,12 @@
               <!-- Filter & Sort Bar -->
               <div class="card animate-card" style="padding: 16px 20px; margin-bottom: 20px; background: #F8FAFC;">
                 <div style="display: flex; flex-wrap: wrap; gap: 16px; align-items: center; justify-content: space-between;">
-                  <div style="display: flex; align-items: center; gap: 10px;">
+                  <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
                     <span style="font-size: 13px; font-weight: 700; color: #1E293B;">Found <span id="smartTotalCount" style="color: #2563EB;">0</span> operating combinations</span>
                     <span class="badge-tag emerald" style="font-size: 11px;">Stops strictly: 0, 1, or 2</span>
+                    <button type="button" class="btn btn-secondary" onclick="copyFareComparisonSummary()" style="padding: 5px 12px; font-size: 11.5px; border-radius: 6px;">
+                      📋 Copy Fare Summary (Travel Agents)
+                    </button>
                   </div>
 
                   <!-- Filters & Sorters -->
@@ -630,12 +636,12 @@
                         style="color: #EF4444;">*</span></label>
                     <select class="select-control" id="departure_time" required>
                       <option value="">Select Departure Slot</option>
-                      <option value="Early_Morning">Early Morning (04:00 - 08:00)</option>
-                      <option value="Morning" selected>Morning (08:00 - 12:00)</option>
-                      <option value="Afternoon">Afternoon (12:00 - 16:00)</option>
-                      <option value="Evening">Evening (16:00 - 20:00)</option>
-                      <option value="Night">Night (20:00 - 00:00)</option>
-                      <option value="Late_Night">Late Night (00:00 - 04:00)</option>
+                      <option value="Early_Morning">🌅 Early Morning (04:00–08:00)</option>
+                      <option value="Morning" selected>☀️ Morning (08:00–12:00)</option>
+                      <option value="Afternoon">🌤️ Afternoon (12:00–16:00)</option>
+                      <option value="Evening">🌇 Evening (16:00–20:00)</option>
+                      <option value="Night">🌙 Night (20:00–00:00)</option>
+                      <option value="Late_Night">🌃 Late Night (00:00–04:00)</option>
                     </select>
                   </div>
 
@@ -670,12 +676,12 @@
                     </label>
                     <select class="select-control" id="arrival_time" disabled
                       style="background-color: #F8FAFC; cursor: not-allowed;">
-                      <option value="Early_Morning">Early Morning (04:00 - 08:00)</option>
-                      <option value="Morning">Morning (08:00 - 12:00)</option>
-                      <option value="Afternoon" selected>Afternoon (12:00 - 16:00)</option>
-                      <option value="Evening">Evening (16:00 - 20:00)</option>
-                      <option value="Night">Night (20:00 - 00:00)</option>
-                      <option value="Late_Night">Late Night (00:00 - 04:00)</option>
+                      <option value="Early_Morning">🌅 Early Morning (04:00–08:00)</option>
+                      <option value="Morning">☀️ Morning (08:00–12:00)</option>
+                      <option value="Afternoon" selected>🌤️ Afternoon (12:00–16:00)</option>
+                      <option value="Evening">🌇 Evening (16:00–20:00)</option>
+                      <option value="Night">🌙 Night (20:00–00:00)</option>
+                      <option value="Late_Night">🌃 Late Night (00:00–04:00)</option>
                     </select>
                     <div id="midnightCrossingNotice"
                       style="font-size: 11px; color: #6366F1; margin-top: 4px; display: none;">
@@ -1301,7 +1307,7 @@
               </div>
 
               <!-- Disclaimer Card -->
-              <div class="disclaimer-banner animate-card" style="margin-bottom: 0;">
+              <div class="disclaimer-banner animate-card" style="margin-bottom: 20px;">
                 <svg class="disclaimer-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                   <path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z" />
                   <line x1="12" x2="12" y1="9" y2="13" />
@@ -1315,6 +1321,115 @@
                     estimations based on historical pricing patterns and must not be construed as live booking quotes or
                     active airline reservations.
                   </p>
+                </div>
+              </div>
+
+              <!-- Project Stakeholders Section -->
+              <div class="card animate-card" id="stakeholdersSection" style="margin-bottom: 0;">
+                <div style="margin-bottom: 18px;">
+                  <div class="badge-tag emerald" style="margin-bottom: 6px; font-weight: 700;">Platform Ecosystem</div>
+                  <h3 style="font-size: 18px; color: var(--text-primary); margin: 0 0 6px 0; font-weight: 800;">Project Stakeholders & Role Mapping</h3>
+                  <p style="font-size: 13px; color: var(--text-secondary); margin: 0;">All features are openly accessible without login or account registration. Below is how each stakeholder interacts with AeroMetrics.</p>
+                </div>
+
+                <!-- Application Users -->
+                <div style="font-size: 11px; text-transform: uppercase; letter-spacing: 0.6px; font-weight: 800; color: #2563EB; margin-bottom: 10px;">Application Users</div>
+                <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; margin-bottom: 22px;">
+
+                  <!-- Travel Agents (Featured Stakeholder Card) -->
+                  <div style="border: 1.5px solid #BFDBFE; background: #F8FAFC; border-radius: 12px; padding: 18px; display: flex; flex-direction: column; justify-content: space-between;">
+                    <div>
+                      <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 10px;">
+                        <div style="width: 36px; height: 36px; border-radius: 8px; background: #DBEAFE; color: #1D4ED8; display: flex; align-items: center; justify-content: center;">
+                          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/>
+                            <circle cx="9" cy="7" r="4"/>
+                            <path d="M22 21v-2a4 4 0 0 0-3-3.87"/>
+                            <path d="M16 3.13a4 4 0 0 1 0 7.75"/>
+                          </svg>
+                        </div>
+                        <div>
+                          <h4 style="font-size: 15px; font-weight: 800; color: #0F172A; margin: 0;">Travel Agents</h4>
+                          <span style="font-size: 11px; color: #2563EB; font-weight: 600;">Itinerary & Fare Advisory</span>
+                        </div>
+                      </div>
+                      <p style="font-size: 12.5px; color: #475569; line-height: 1.5; margin-bottom: 10px;">
+                        Travel agents help customers compare airfare options and identify suitable flight itineraries based on price, airline, route, and travel dates.
+                      </p>
+                      <ul style="font-size: 12px; color: #334155; padding-left: 16px; margin: 0 0 14px 0; line-height: 1.6;">
+                        <li>Compare available flight options &amp; estimated fares</li>
+                        <li>Identify cheaper airline &amp; stop alternatives</li>
+                        <li>Copy a formatted fare comparison summary for customers</li>
+                      </ul>
+                    </div>
+                    <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+                      <button type="button" class="btn btn-primary" onclick="navigateToPage('predictor')" style="padding: 6px 12px; font-size: 12px;">Smart Search</button>
+                      <button type="button" class="btn btn-secondary" onclick="navigateToPage('alternatives')" style="padding: 6px 12px; font-size: 12px;">Cheaper Alternatives</button>
+                    </div>
+                  </div>
+
+                  <!-- Airline Industry / Airline Analysts (Featured Stakeholder Card) -->
+                  <div style="border: 1.5px solid #DDD6FE; background: #F8FAFC; border-radius: 12px; padding: 18px; display: flex; flex-direction: column; justify-content: space-between;">
+                    <div>
+                      <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 10px;">
+                        <div style="width: 36px; height: 36px; border-radius: 8px; background: #EDE9FE; color: #6D28D9; display: flex; align-items: center; justify-content: center;">
+                          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <line x1="18" x2="18" y1="20" y2="10"/>
+                            <line x1="12" x2="12" y1="20" y2="4"/>
+                            <line x1="6" x2="6" y1="20" y2="14"/>
+                          </svg>
+                        </div>
+                        <div>
+                          <h4 style="font-size: 15px; font-weight: 800; color: #0F172A; margin: 0;">Airline Industry / Airline Analysts</h4>
+                          <span style="font-size: 11px; color: #6D28D9; font-weight: 600;">Pricing &amp; Route Analytics</span>
+                        </div>
+                      </div>
+                      <p style="font-size: 12.5px; color: #475569; line-height: 1.5; margin-bottom: 10px;">
+                        Airline analysts can use airfare insights and historical pricing patterns to understand airline pricing behaviour and route-level trends.
+                      </p>
+                      <ul style="font-size: 12px; color: #334155; padding-left: 16px; margin: 0 0 14px 0; line-height: 1.6;">
+                        <li>Compare airline Economy vs. Business pricing patterns</li>
+                        <li>Analyze route-level pricing &amp; stop-penalty impacts</li>
+                        <li>Inspect historical 2022 fare analytics &amp; charts</li>
+                      </ul>
+                    </div>
+                    <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+                      <button type="button" class="btn btn-primary" onclick="navigateToPage('insights')" style="padding: 6px 12px; font-size: 12px; background: #6D28D9; border-color: #6D28D9;">Open Fare Insights</button>
+                      <button type="button" class="btn btn-secondary" onclick="navigateToPage('trends')" style="padding: 6px 12px; font-size: 12px;">Booking Trends</button>
+                    </div>
+                  </div>
+
+                  <!-- Travellers / Customers -->
+                  <div style="border: 1px solid #E2E8F0; background: #FFFFFF; border-radius: 12px; padding: 16px; display: flex; flex-direction: column; justify-content: space-between;">
+                    <div>
+                      <h4 style="font-size: 14px; font-weight: 800; color: #0F172A; margin: 0 0 6px 0;">🧳 Travellers / Customers</h4>
+                      <p style="font-size: 12px; color: #475569; line-height: 1.5; margin-bottom: 10px;">End-users estimating airfares by travel date, checking 50-day booking curves, and reviewing Book-Now-or-Wait advice.</p>
+                    </div>
+                    <button type="button" class="btn btn-secondary" onclick="navigateToPage('predictor')" style="padding: 6px 12px; font-size: 12px; width: fit-content;">Price Predictor →</button>
+                  </div>
+
+                  <!-- Project Administrator -->
+                  <div style="border: 1px solid #E2E8F0; background: #FFFFFF; border-radius: 12px; padding: 16px; display: flex; flex-direction: column; justify-content: space-between;">
+                    <div>
+                      <h4 style="font-size: 14px; font-weight: 800; color: #0F172A; margin: 0 0 6px 0;">🛡️ Project Administrator</h4>
+                      <p style="font-size: 12px; color: #475569; line-height: 1.5; margin-bottom: 10px;">Monitors anonymous search volume, popular routes, airline selections, and user feedback stored in MySQL/SQLite.</p>
+                    </div>
+                    <button type="button" class="btn btn-secondary" onclick="navigateToPage('admin')" style="padding: 6px 12px; font-size: 12px; width: fit-content;">Admin Dashboard →</button>
+                  </div>
+
+                </div>
+
+                <!-- Academic & Development Stakeholders -->
+                <div style="font-size: 11px; text-transform: uppercase; letter-spacing: 0.6px; font-weight: 800; color: #64748B; margin-bottom: 10px;">Academic &amp; Development Stakeholders</div>
+                <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px;">
+                  <div style="border: 1px solid #E2E8F0; background: #F8FAFC; border-radius: 10px; padding: 14px;">
+                    <h4 style="font-size: 13.5px; font-weight: 800; color: #0F172A; margin: 0 0 4px 0;">🎓 Faculty Mentor / Guide</h4>
+                    <p style="font-size: 12px; color: #475569; margin: 0; line-height: 1.5;">Evaluates academic objectives, dataset transparency, ML methodology, and live system telemetry.</p>
+                  </div>
+                  <div style="border: 1px solid #E2E8F0; background: #F8FAFC; border-radius: 10px; padding: 14px;">
+                    <h4 style="font-size: 13.5px; font-weight: 800; color: #0F172A; margin: 0 0 4px 0;">🧪 Data Scientist / ML Developer</h4>
+                    <p style="font-size: 12px; color: #475569; margin: 0; line-height: 1.5;">Maintains the Random Forest V2 pipeline, feature importance metrics, MAE/RMSE evaluation, and duration lookup hierarchy.</p>
+                  </div>
                 </div>
               </div>
 
