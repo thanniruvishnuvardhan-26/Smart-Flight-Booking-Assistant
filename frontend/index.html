@@ -457,7 +457,8 @@
               <div class="card animate-card" style="padding: 16px 20px; margin-bottom: 20px; background: #F8FAFC;">
                 <div style="display: flex; flex-wrap: wrap; gap: 16px; align-items: center; justify-content: space-between;">
                   <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
-                    <span style="font-size: 13px; font-weight: 700; color: #1E293B;">Found <span id="smartTotalCount" style="color: #2563EB;">0</span> operating combinations</span>
+                    <span style="font-size: 13px; font-weight: 700; color: #1E293B;">Found <span id="smartTotalCount" style="color: #2563EB;">0</span> matching flights</span>
+                    <span id="smartShowingCount" style="font-size: 12px; font-weight: 600; color: #475569;">Showing 0 of 0 flights</span>
                     <span class="badge-tag emerald" style="font-size: 11px;">Stops strictly: 0, 1, or 2</span>
                     <button type="button" class="btn btn-secondary" onclick="copyFareComparisonSummary()" style="padding: 5px 12px; font-size: 11.5px; border-radius: 6px;">
                       📋 Copy Fare Summary (Travel Agents)
@@ -467,7 +468,7 @@
                   <!-- Filters & Sorters -->
                   <div style="display: flex; flex-wrap: wrap; gap: 10px; align-items: center;">
                     <!-- Airline filter -->
-                    <select class="select-control" id="filterAirline" onchange="applySmartFilters()" style="padding: 6px 12px; font-size: 12px; width: auto;">
+                    <select class="select-control" id="filterAirline" onchange="applySmartFilters(true)" style="padding: 6px 12px; font-size: 12px; width: auto;">
                       <option value="ALL">All Airlines</option>
                       <option value="Air India">Air India</option>
                       <option value="AirAsia">AirAsia</option>
@@ -478,22 +479,33 @@
                     </select>
 
                     <!-- Cabin Class filter -->
-                    <select class="select-control" id="filterClass" onchange="applySmartFilters()" style="padding: 6px 12px; font-size: 12px; width: auto;">
+                    <select class="select-control" id="filterClass" onchange="applySmartFilters(true)" style="padding: 6px 12px; font-size: 12px; width: auto;">
                       <option value="ALL">All Cabin Classes</option>
                       <option value="Economy">Economy</option>
                       <option value="Business">Business</option>
                     </select>
 
                     <!-- Stops filter (STRICTLY 0, 1, 2) -->
-                    <select class="select-control" id="filterStops" onchange="applySmartFilters()" style="padding: 6px 12px; font-size: 12px; width: auto;">
+                    <select class="select-control" id="filterStops" onchange="applySmartFilters(true)" style="padding: 6px 12px; font-size: 12px; width: auto;">
                       <option value="ALL">All Stops (0-2)</option>
                       <option value="0">Non-stop (Direct)</option>
                       <option value="1">1 Stop</option>
                       <option value="2">2 Stops</option>
                     </select>
 
+                    <!-- Departure Time filter -->
+                    <select class="select-control" id="filterDepartureTime" onchange="applySmartFilters(true)" style="padding: 6px 12px; font-size: 12px; width: auto;">
+                      <option value="ALL" selected>All Times</option>
+                      <option value="Early_Morning">🌅 Early Morning (04:00–08:00)</option>
+                      <option value="Morning">☀️ Morning (08:00–12:00)</option>
+                      <option value="Afternoon">🌤️ Afternoon (12:00–16:00)</option>
+                      <option value="Evening">🌇 Evening (16:00–20:00)</option>
+                      <option value="Night">🌙 Night (20:00–00:00)</option>
+                      <option value="Late_Night">🌃 Late Night (00:00–04:00)</option>
+                    </select>
+
                     <!-- Sort control -->
-                    <select class="select-control" id="sortOptions" onchange="applySmartFilters()" style="padding: 6px 12px; font-size: 12px; width: auto; font-weight: 600; background: #EEF2FF; color: #3730A3;">
+                    <select class="select-control" id="sortOptions" onchange="applySmartFilters(true)" style="padding: 6px 12px; font-size: 12px; width: auto; font-weight: 600; background: #EEF2FF; color: #3730A3;">
                       <option value="price_asc">Sort: Lowest Price</option>
                       <option value="price_desc">Sort: Highest Price</option>
                       <option value="duration_asc">Sort: Shortest Duration</option>
@@ -505,8 +517,20 @@
 
               <!-- Options Grid & Selected Option Detail View -->
               <div style="display: grid; grid-template-columns: 1fr 380px; gap: 24px; align-items: start;" id="smartLayoutGrid">
-                <!-- Flight Cards List -->
-                <div id="smartFlightCardsList" style="display: flex; flex-direction: column; gap: 12px;"></div>
+                <!-- Flight Cards List + Progressive Show More -->
+                <div>
+                  <div id="smartFlightCardsList" style="display: flex; flex-direction: column; gap: 12px;"></div>
+
+                  <div id="smartPaginationContainer" style="display: none; text-align: center; margin-top: 20px; padding: 14px; background: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 12px;">
+                    <div id="smartPaginationStatus" style="font-size: 12.5px; color: #475569; font-weight: 600; margin-bottom: 10px;">Showing 8 of 0 flights</div>
+                    <button type="button" id="showMoreFlightsBtn" class="btn btn-primary" onclick="showMoreSmartFlights()" style="padding: 10px 24px; border-radius: 10px; font-size: 13.5px; font-weight: 700;">
+                      Show More Flight Options ↓
+                    </button>
+                    <div id="allFlightsViewedMsg" style="display: none; font-size: 12.5px; color: #059669; font-weight: 600; margin-top: 4px;">
+                      ✓ You have viewed all available flight options.
+                    </div>
+                  </div>
+                </div>
 
                 <!-- Sticky Detailed Inspection Card -->
                 <div class="card animate-card" id="smartDetailedCard" style="position: sticky; top: 90px; padding: 22px;">

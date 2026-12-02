@@ -1377,16 +1377,25 @@ function initSmartPrediction() {
   });
 }
 
-function applySmartFilters() {
-  const airlineFilter = document.getElementById("filterAirline").value;
-  const classFilter = document.getElementById("filterClass").value;
-  const stopsFilter = document.getElementById("filterStops").value;
-  const sortOption = document.getElementById("sortOptions").value;
+const SMART_PAGE_SIZE = 8;
+let visibleSmartCount = SMART_PAGE_SIZE;
+
+function applySmartFilters(resetPagination = true) {
+  if (resetPagination) {
+    visibleSmartCount = SMART_PAGE_SIZE;
+  }
+
+  const airlineFilter = document.getElementById("filterAirline")?.value || "ALL";
+  const classFilter = document.getElementById("filterClass")?.value || "ALL";
+  const stopsFilter = document.getElementById("filterStops")?.value || "ALL";
+  const depTimeFilter = document.getElementById("filterDepartureTime")?.value || "ALL";
+  const sortOption = document.getElementById("sortOptions")?.value || "price_asc";
 
   let filtered = currentSmartOptions.filter(opt => {
     if (airlineFilter !== "ALL" && opt.airline !== airlineFilter) return false;
     if (classFilter !== "ALL" && opt.flight_class !== classFilter) return false;
     if (stopsFilter !== "ALL" && String(opt.stops) !== String(stopsFilter)) return false;
+    if (depTimeFilter !== "ALL" && opt.departure_time !== depTimeFilter) return false;
     return true;
   });
 
@@ -1402,20 +1411,43 @@ function applySmartFilters() {
   }
 
   filteredSmartOptions = filtered;
-  renderSmartFlightCards(filtered);
+
+  const totalMatching = filtered.length;
+  const visibleSlice = filtered.slice(0, visibleSmartCount);
+
+  const totalCountEl = document.getElementById("smartTotalCount");
+  if (totalCountEl) totalCountEl.textContent = totalMatching;
+
+  const showingCountEl = document.getElementById("smartShowingCount");
+  if (showingCountEl) {
+    showingCountEl.textContent = `Showing ${visibleSlice.length} of ${totalMatching} flights`;
+  }
+
+  renderSmartFlightCards(visibleSlice, totalMatching);
 }
 
-function renderSmartFlightCards(options) {
+function showMoreSmartFlights() {
+  visibleSmartCount += SMART_PAGE_SIZE;
+  applySmartFilters(false);
+}
+
+function renderSmartFlightCards(options, totalMatching = options.length) {
   const container = document.getElementById("smartFlightCardsList");
+  const pagContainer = document.getElementById("smartPaginationContainer");
+  const pagStatus = document.getElementById("smartPaginationStatus");
+  const showMoreBtn = document.getElementById("showMoreFlightsBtn");
+  const allViewedMsg = document.getElementById("allFlightsViewedMsg");
+
   if (!container) return;
 
   if (options.length === 0) {
     container.innerHTML = `
       <div class="card" style="padding: 32px; text-align: center; color: #64748B;">
         <p style="font-size: 15px; font-weight: 600;">No flight options matched your current filter selection.</p>
-        <p style="font-size: 13px; margin-top: 6px;">Try adjusting the airline or stops filter above.</p>
+        <p style="font-size: 13px; margin-top: 6px;">Try adjusting the airline, stops, or departure time filter above.</p>
       </div>
     `;
+    if (pagContainer) pagContainer.style.display = "none";
     return;
   }
 
@@ -1457,13 +1489,23 @@ function renderSmartFlightCards(options) {
       </div>
     `;
   }).join("");
+
+  if (pagContainer) {
+    pagContainer.style.display = "block";
+    if (pagStatus) {
+      pagStatus.textContent = `Showing ${options.length} of ${totalMatching} flights`;
+    }
+    const hasMore = options.length < totalMatching;
+    if (showMoreBtn) showMoreBtn.style.display = hasMore ? "inline-flex" : "none";
+    if (allViewedMsg) allViewedMsg.style.display = hasMore ? "none" : "block";
+  }
 }
 
 function selectFlightOptionByIndex(idx) {
   const chosen = filteredSmartOptions[idx] || currentSmartOptions[idx];
   if (chosen) {
     selectFlightOption(chosen);
-    applySmartFilters();
+    applySmartFilters(false);
   }
 }
 
