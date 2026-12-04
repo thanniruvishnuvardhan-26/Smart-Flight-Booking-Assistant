@@ -2,7 +2,7 @@
 import sys
 import os
 import json
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 import numpy as np
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel, Field, validator
@@ -612,12 +612,275 @@ def submit_feedback(fb: FeedbackRequest):
     }
 
 # -------------------------------------------------------------
-# ADMINISTRATOR DASHBOARD METRICS API
+# ADMINISTRATOR DASHBOARD METRICS & FEEDBACK MODERATION APIS
 # -------------------------------------------------------------
 @app.get("/admin/metrics")
 def get_admin_dashboard_metrics():
-    """Retrieve actual MySQL database records and usage metrics for Admin Dashboard."""
+    """Retrieve actual MySQL/SQLite database records and usage metrics for Admin Dashboard."""
     return db_manager.get_admin_metrics()
+
+
+class FeedbackAdminUpdateRequest(BaseModel):
+    admin_status: str
+    admin_note: Optional[str] = None
+
+
+@app.patch("/admin/feedback/{feedback_id}")
+def update_feedback_status(feedback_id: int, req: FeedbackAdminUpdateRequest):
+    allowed = {"PENDING", "REVIEWED", "RESOLVED"}
+    status_upper = req.admin_status.strip().upper()
+    if status_upper not in allowed:
+        raise HTTPException(status_code=400, detail=f"Invalid admin_status. Choose from: {sorted(allowed)}")
+    updated = db_manager.update_feedback_admin(feedback_id, status_upper, req.admin_note)
+    if not updated:
+        raise HTTPException(status_code=404, detail=f"Feedback ID {feedback_id} not found.")
+    return {"status": "success", "feedback": updated}
+
+
+@app.delete("/admin/feedback/{feedback_id}")
+def delete_feedback_entry(feedback_id: int):
+    deleted = db_manager.delete_feedback(feedback_id)
+    if not deleted:
+        raise HTTPException(status_code=404, detail=f"Feedback ID {feedback_id} not found.")
+    return {"status": "success", "deleted_feedback_id": feedback_id}
+
+
+# -------------------------------------------------------------
+# FARE WATCHLIST FULL CRUD APIS (CREATE, READ, UPDATE, DELETE)
+# -------------------------------------------------------------
+class WatchlistCreateRequest(BaseModel):
+    traveler_name: str = "Guest Traveler"
+    role_type: str = "Traveller"
+    source_city: str
+    destination_city: str
+    travel_date: str
+    airline: str
+    flight_class: str
+    stops: Union[int, str]
+    departure_time: str
+    initial_predicted_price: float = Field(gt=0)
+    target_price: float = Field(gt=0)
+    notes: Optional[str] = None
+
+
+class WatchlistUpdateRequest(BaseModel):
+    target_price: Optional[float] = Field(default=None, gt=0)
+    status: Optional[str] = None
+    notes: Optional[str] = None
+
+
+@app.post("/watchlist")
+def create_watchlist_entry(req: WatchlistCreateRequest):
+    if req.source_city == req.destination_city:
+        raise HTTPException(status_code=400, detail="Source city and destination city cannot be the same.")
+    if req.role_type not in ("Traveller", "Travel Agent"):
+        raise HTTPException(status_code=400, detail="role_type must be 'Traveller' or 'Travel Agent'.")
+    norm_stops = normalize_stops_value(req.stops)
+    stops_int = 0 if norm_stops == "zero" else (1 if norm_stops == "one" else 2)
+    initial_status = "TARGET_REACHED" if req.initial_predicted_price <= req.target_price else "ACTIVE"
+
+    wl_id = db_manager.create_watchlist_item({
+        "traveler_name": req.traveler_name.strip() or "Guest Traveler",
+        "role_type": req.role_type,
+        "source_city": req.source_city,
+        "destination_city": req.destination_city,
+        "travel_date": req.travel_date,
+        "airline": req.airline,
+        "flight_class": req.flight_class,
+        "stops": stops_int,
+        "departure_time": req.departure_time,
+        "initial_predicted_price": round(float(req.initial_predicted_price), 2),
+        "target_price": round(float(req.target_price), 2),
+        "status": initial_status,
+        "notes": req.notes,
+    })
+    created = db_manager.get_watchlist_item(wl_id)
+    return {"status": "success", "watchlist_id": wl_id, "item": created}
+
+
+@app.get("/watchlist")
+def list_watchlist_entries(role_type: Optional[str] = None, status: Optional[str] = None):
+    items = db_manager.get_watchlist_items(role_type=role_type, status=status)
+    enriched = []
+    for item in items:
+        stops_int = int(item.get("stops", 0))
+        stops_str = "zero" if stops_int == 0 else ("one" if stops_int == 1 else "two_or_more")
+        calc = calculate_duration_and_arrival(
+            item["source_city"], item["destination_city"], stops_str, item["departure_time"], airline=item["airline"]
+        )
+        # Recompute days_left from travel_date if valid
+        eff_days = 15
+        try:
+            td = datetime.strptime(str(item["travel_date"]).strip(), "%Y-%m-%d").date()
+            diff = (td - date.today()).days
+            eff_days = max(1, min(50, diff if diff > 0 else 1))
+        except Exception:
+            pass
+
+        row_df = pd.DataFrame([{
+            "airline": item["airline"],
+            "source_city": item["source_city"],
+            "departure_time": item["departure_time"],
+            "stops": stops_str,
+            "arrival_time": calc["arrival_time"],
+            "destination_city": item["destination_city"],
+            "class": item["flight_class"],
+            "duration": calc["duration"],
+            "days_left": eff_days,
+        }])
+        current_price = round(float(model.predict(row_df)[0]), 2)
+        target_price = float(item["target_price"])
+        if item["status"] == "ACTIVE" and current_price <= target_price:
+            db_manager.update_watchlist_item(item["watchlist_id"], status="TARGET_REACHED")
+            item["status"] = "TARGET_REACHED"
+
+        item["current_predicted_price"] = current_price
+        item["price_delta"] = round(current_price - target_price, 2)
+        item["target_reached"] = current_price <= target_price
+        enriched.append(item)
+    return {"count": len(enriched), "items": enriched}
+
+
+@app.put("/watchlist/{watchlist_id}")
+def update_watchlist_entry(watchlist_id: int, req: WatchlistUpdateRequest):
+    if req.status is not None and req.status not in ("ACTIVE", "TARGET_REACHED", "ARCHIVED"):
+        raise HTTPException(status_code=400, detail="Invalid status. Choose from: ACTIVE, TARGET_REACHED, ARCHIVED.")
+    updated = db_manager.update_watchlist_item(
+        watchlist_id, target_price=req.target_price, status=req.status, notes=req.notes
+    )
+    if not updated:
+        raise HTTPException(status_code=404, detail=f"Watchlist item {watchlist_id} not found.")
+    return {"status": "success", "item": updated}
+
+
+@app.delete("/watchlist/{watchlist_id}")
+def delete_watchlist_entry(watchlist_id: int):
+    deleted = db_manager.delete_watchlist_item(watchlist_id)
+    if not deleted:
+        raise HTTPException(status_code=404, detail=f"Watchlist item {watchlist_id} not found.")
+    return {"status": "success", "deleted_watchlist_id": watchlist_id}
+
+
+# -------------------------------------------------------------
+# PHASE 3: MODEL EXPLAINABILITY & FLEXIBLE DATES MATRIX
+# -------------------------------------------------------------
+@app.post("/explain-fare")
+def explain_fare(flight: FlightDetails):
+    """Compute human-readable feature contributions relative to route Economy Non-stop 15d baseline."""
+    if flight.source_city == flight.destination_city:
+        raise HTTPException(status_code=400, detail="Source city and destination city cannot be the same.")
+
+    norm_stops = normalize_stops_value(flight.stops)
+    calc = calculate_duration_and_arrival(
+        flight.source_city, flight.destination_city, norm_stops, flight.departure_time, airline=flight.airline
+    )
+    eff_dur = flight.duration if (flight.duration and flight.duration > 0) else calc["duration"]
+    eff_arr = flight.arrival_time if (flight.arrival_time and flight.arrival_time != "") else calc["arrival_time"]
+
+    # 1. Route baseline (Economy, Non-stop, Morning, 15 days left, Indigo)
+    base_calc = calculate_duration_and_arrival(flight.source_city, flight.destination_city, "zero", "Morning", airline="Indigo")
+    base_df = pd.DataFrame([{
+        "airline": "Indigo", "source_city": flight.source_city, "departure_time": "Morning",
+        "stops": "zero", "arrival_time": base_calc["arrival_time"], "destination_city": flight.destination_city,
+        "class": "Economy", "duration": base_calc["duration"], "days_left": 15,
+    }])
+    base_price = float(model.predict(base_df)[0])
+
+    # 2. Step-by-step marginal contributions
+    df_airline = base_df.copy()
+    df_airline["airline"] = flight.airline
+    p_airline = float(model.predict(df_airline)[0])
+    airline_delta = round(p_airline - base_price, 2)
+
+    df_stops = df_airline.copy()
+    df_stops["stops"] = norm_stops
+    df_stops["duration"] = eff_dur
+    df_stops["departure_time"] = flight.departure_time
+    df_stops["arrival_time"] = eff_arr
+    p_stops = float(model.predict(df_stops)[0])
+    stops_dur_delta = round(p_stops - p_airline, 2)
+
+    df_days = df_stops.copy()
+    df_days["days_left"] = flight.days_left
+    p_days = float(model.predict(df_days)[0])
+    days_delta = round(p_days - p_stops, 2)
+
+    df_class = df_days.copy()
+    df_class["class"] = flight.flight_class
+    final_price = float(model.predict(df_class)[0])
+    class_delta = round(final_price - p_days, 2)
+
+    return {
+        "base_route_fare": round(base_price, 2),
+        "final_predicted_price": round(final_price, 2),
+        "drivers": [
+            {"factor": f"Cabin Class ({flight.flight_class})", "impact": class_delta},
+            {"factor": f"Booking Window ({flight.days_left}d left)", "impact": days_delta},
+            {"factor": f"Airline Carrier ({flight.airline})", "impact": airline_delta},
+            {"factor": f"Stops & Duration ({norm_stops}, {eff_dur}h)", "impact": stops_dur_delta},
+        ],
+    }
+
+
+@app.post("/flexible-dates")
+def get_flexible_dates(req: SmartSearchRequest):
+    """Evaluate lowest predicted fare across +/- 2 days around the selected travel date."""
+    if req.source_city == req.destination_city:
+        raise HTTPException(status_code=400, detail="Source city and destination city cannot be the same.")
+
+    route_key = f"{req.source_city}|{req.destination_city}"
+    valid_combos = ROUTE_COMBINATIONS.get(route_key, [])
+    if not valid_combos:
+        raise HTTPException(status_code=404, detail=f"No combinations found for {req.source_city} -> {req.destination_city}.")
+
+    if req.travel_date:
+        try:
+            base_dt = datetime.strptime(req.travel_date.strip(), "%Y-%m-%d").date()
+        except ValueError:
+            raise HTTPException(status_code=400, detail="Invalid travel_date format. Expected YYYY-MM-DD.")
+    else:
+        base_dt = date.today() + timedelta(days=(req.days_left or 15))
+
+    # Sample top 25 economy/shortest combinations for fast 5-day matrix evaluation
+    sample_combos = [c for c in valid_combos if c["stops"] in (0, 1, 2)][:25]
+    results = []
+    for offset in (-2, -1, 0, 1, 2):
+        target_dt = base_dt + timedelta(days=offset)
+        diff = (target_dt - date.today()).days
+        if diff < 0 or diff > 50:
+            results.append({
+                "travel_date": target_dt.isoformat(),
+                "offset_days": offset,
+                "available": False,
+                "lowest_price": None,
+                "days_left": diff,
+            })
+            continue
+
+        eff_days = 1 if diff == 0 else diff
+        rows = [{
+            "airline": c["airline"],
+            "source_city": req.source_city,
+            "departure_time": c["departure_time"],
+            "stops": c.get("stops_str", "zero"),
+            "arrival_time": c["arrival_time"],
+            "destination_city": req.destination_city,
+            "class": c["flight_class"],
+            "duration": c["duration"],
+            "days_left": eff_days,
+        } for c in sample_combos]
+        preds = model.predict(pd.DataFrame(rows))
+        min_fare = round(float(np.min(preds)), 2)
+        results.append({
+            "travel_date": target_dt.isoformat(),
+            "offset_days": offset,
+            "available": True,
+            "lowest_price": min_fare,
+            "days_left": eff_days,
+            "is_selected": offset == 0,
+        })
+
+    return {"source_city": req.source_city, "destination_city": req.destination_city, "dates": results}
 
 
 # Feature Importance API

@@ -78,6 +78,14 @@
           <span>Cheaper Alternatives</span>
         </a>
 
+        <a class="nav-item" data-page="watchlist">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor">
+            <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" />
+            <path d="M13.73 21a2 2 0 0 1-3.46 0" />
+          </svg>
+          <span>Fare Watchlist</span>
+        </a>
+
         <a class="nav-item" data-page="insights">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor">
             <line x1="18" x2="18" y1="20" y2="10" />
@@ -140,7 +148,17 @@
           </div>
         </div>
 
-        <div class="topbar-right">
+        <div class="topbar-right" style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+          <!-- Role Switcher (Zero-Login Academic Stakeholder Selector) -->
+          <div style="display: inline-flex; align-items: center; gap: 6px; background: #F1F5F9; padding: 4px 8px; border-radius: 8px; border: 1px solid #E2E8F0;" aria-label="Active Stakeholder Role Selector">
+            <span style="font-size: 11px; font-weight: 700; color: #64748B;">Active Role:</span>
+            <select id="activeRoleSelector" onchange="switchActiveRole(this.value)" aria-label="Select Active Role" style="border: none; background: transparent; font-size: 12px; font-weight: 700; color: #1E293B; cursor: pointer; outline: none;">
+              <option value="Traveller" selected>🧳 Traveller</option>
+              <option value="Travel Agent">🤝 Travel Agent</option>
+              <option value="Airline Analyst">📊 Airline Analyst</option>
+              <option value="Project Admin">🛡️ Project Admin</option>
+            </select>
+          </div>
           <div class="badge-tag amber">
             <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
               <path d="M12 9v4" />
@@ -453,6 +471,15 @@
 
             <!-- Smart Options Results Area -->
             <div id="smartResultsContainer" style="display: none;">
+              <!-- Flexible +/- 2 Days Date Matrix -->
+              <div class="card animate-card" id="flexibleDatesCard" style="padding: 14px 18px; margin-bottom: 16px; display: none;">
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; flex-wrap: wrap; gap: 8px;">
+                  <span style="font-size: 12.5px; font-weight: 800; color: #0F172A;">📅 Flexible ±2 Days Fare Matrix (Lowest Available)</span>
+                  <span style="font-size: 11px; color: #64748B;">Click any date to shift search</span>
+                </div>
+                <div id="flexibleDatesStrip" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 10px;"></div>
+              </div>
+
               <!-- Filter & Sort Bar -->
               <div class="card animate-card" style="padding: 16px 20px; margin-bottom: 20px; background: #F8FAFC;">
                 <div style="display: flex; flex-wrap: wrap; gap: 16px; align-items: center; justify-content: space-between;">
@@ -547,6 +574,16 @@
                     <div style="font-size: 11px; font-weight: 800; color: #065F46; text-transform: uppercase;">Recommendation</div>
                     <div id="detailAdvisorText" style="font-size: 12px; color: #047857; margin-top: 4px; line-height: 1.4;">--</div>
                   </div>
+
+                  <!-- Why This Price? Explainable Fare Drivers -->
+                  <div id="detailExplainBox" style="margin-bottom: 16px; padding: 12px 14px; border-radius: 8px; background: #F8FAFC; border: 1px solid #E2E8F0; display: none;">
+                    <div style="font-size: 11px; font-weight: 800; color: #1E293B; text-transform: uppercase; margin-bottom: 8px;">Why This Price? (ML Feature Drivers)</div>
+                    <div id="detailExplainList" style="display: flex; flex-direction: column; gap: 6px; font-size: 11.5px;"></div>
+                  </div>
+
+                  <button type="button" class="btn btn-primary" onclick="openWatchlistModalFromSmart()" style="width: 100%; margin-bottom: 14px; padding: 9px 14px; font-size: 12.5px;" aria-label="Save selected flight to fare watchlist">
+                    🔔 Save to Fare Watchlist
+                  </button>
 
                   <div class="spec-list" style="margin-bottom: 18px;">
                     <div class="spec-row"><span class="spec-key">Route</span><span class="spec-val" id="detailRouteVal">--</span></div>
@@ -1226,7 +1263,7 @@
           </div>
 
           <!-- Recent Activity Log Table -->
-          <div class="card animate-card">
+          <div class="card animate-card" style="margin-bottom: 24px;">
             <div class="card-header">
               <div>
                 <h3 class="card-title">Recent Prediction Activity</h3>
@@ -1248,6 +1285,80 @@
                 </thead>
                 <tbody id="adminRecentActivityBody">
                   <tr><td colspan="6" style="padding: 24px; text-align: center; color: #94A3B8;">No prediction activity recorded yet. Run a prediction to see live database records.</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- Admin Feedback Moderation Table (UPDATE & DELETE CRUD) -->
+          <div class="card animate-card">
+            <div class="card-header">
+              <div>
+                <h3 class="card-title">User Feedback Moderation</h3>
+                <p class="card-desc">Review, resolve, or remove submitted user feedback entries (MySQL/SQLite CRUD)</p>
+              </div>
+            </div>
+            <div style="overflow-x: auto;">
+              <table style="width: 100%; border-collapse: collapse; font-size: 13px; text-align: left;">
+                <thead>
+                  <tr style="border-bottom: 2px solid #E2E8F0; color: #64748B;">
+                    <th style="padding: 10px 12px;">ID</th>
+                    <th style="padding: 10px 12px;">Rating</th>
+                    <th style="padding: 10px 12px;">Comments</th>
+                    <th style="padding: 10px 12px;">Status</th>
+                    <th style="padding: 10px 12px;">Actions</th>
+                  </tr>
+                </thead>
+                <tbody id="adminFeedbackModerationBody">
+                  <tr><td colspan="5" style="padding: 24px; text-align: center; color: #94A3B8;">No feedback entries recorded yet.</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- =======================================================
+             PAGE 6B: SAVED FARE WATCHLIST & PRICE ALERTS (FULL CRUD)
+             ======================================================= -->
+        <section class="page-view" id="page-watchlist">
+          <div class="page-header" style="display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 14px;">
+            <div>
+              <h2 class="page-title">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" />
+                  <path d="M13.73 21a2 2 0 0 1-3.46 0" />
+                </svg>
+                Saved Fare Watchlist &amp; Price Alerts
+              </h2>
+              <p class="page-subtitle">Track target airfares for Travellers &amp; Travel Agent clients. Live model predictions auto-flag when target fares are reached.</p>
+            </div>
+            <div style="display: flex; gap: 10px; align-items: center;">
+              <select id="watchlistRoleFilter" onchange="loadWatchlistItems()" class="select-control" style="padding: 7px 12px; font-size: 12.5px; width: auto;" aria-label="Filter watchlist by role">
+                <option value="">All Roles</option>
+                <option value="Traveller">Traveller</option>
+                <option value="Travel Agent">Travel Agent</option>
+              </select>
+              <button class="btn btn-secondary" onclick="loadWatchlistItems()" aria-label="Refresh watchlist">↻ Refresh Live Fares</button>
+            </div>
+          </div>
+
+          <div class="card animate-card">
+            <div style="overflow-x: auto;">
+              <table style="width: 100%; border-collapse: collapse; font-size: 13px; text-align: left;">
+                <thead>
+                  <tr style="border-bottom: 2px solid #E2E8F0; color: #64748B;">
+                    <th style="padding: 10px 12px;">Client / Role</th>
+                    <th style="padding: 10px 12px;">Flight &amp; Route</th>
+                    <th style="padding: 10px 12px;">Travel Date</th>
+                    <th style="padding: 10px 12px;">Initial Fare</th>
+                    <th style="padding: 10px 12px;">Live Model Fare</th>
+                    <th style="padding: 10px 12px;">Target Fare</th>
+                    <th style="padding: 10px 12px;">Status</th>
+                    <th style="padding: 10px 12px;">Actions</th>
+                  </tr>
+                </thead>
+                <tbody id="watchlistTableBody">
+                  <tr><td colspan="8" style="padding: 28px; text-align: center; color: #94A3B8;">No saved watchlist items yet. Use "🔔 Save to Fare Watchlist" on any predicted flight.</td></tr>
                 </tbody>
               </table>
             </div>
@@ -1512,6 +1623,42 @@
 
     </div>
 
+  </div>
+
+  <!-- Save to Fare Watchlist Modal -->
+  <div id="watchlistModal" style="display: none; position: fixed; inset: 0; background: rgba(15, 23, 42, 0.55); z-index: 2000; align-items: center; justify-content: center; padding: 16px;">
+    <div class="card" style="max-width: 440px; width: 100%; padding: 24px; background: #FFFFFF; border-radius: 14px; box-shadow: 0 20px 40px rgba(0,0,0,0.2);">
+      <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px;">
+        <h3 style="margin: 0; font-size: 17px; font-weight: 800; color: #0F172A;">🔔 Save to Fare Watchlist</h3>
+        <button type="button" onclick="closeWatchlistModal()" style="border: none; background: transparent; font-size: 18px; cursor: pointer; color: #64748B;" aria-label="Close modal">✕</button>
+      </div>
+      <p id="wlFlightSummary" style="font-size: 12.5px; color: #2563EB; font-weight: 700; margin-bottom: 14px;">--</p>
+      <form id="watchlistForm" onsubmit="submitWatchlistForm(event)">
+        <div class="form-group" style="margin-bottom: 12px;">
+          <label class="form-label" for="wlTravelerName">Traveler / Client Name</label>
+          <input type="text" id="wlTravelerName" class="input-control" value="Guest Traveler" required />
+        </div>
+        <div class="form-group" style="margin-bottom: 12px;">
+          <label class="form-label" for="wlRoleType">Role Type</label>
+          <select id="wlRoleType" class="select-control">
+            <option value="Traveller">Traveller</option>
+            <option value="Travel Agent">Travel Agent</option>
+          </select>
+        </div>
+        <div class="form-group" style="margin-bottom: 12px;">
+          <label class="form-label" for="wlTargetPrice">Target Alert Fare (₹ INR)</label>
+          <input type="number" id="wlTargetPrice" class="input-control" step="1" min="500" required />
+        </div>
+        <div class="form-group" style="margin-bottom: 16px;">
+          <label class="form-label" for="wlNotes">Notes (Optional)</label>
+          <input type="text" id="wlNotes" class="input-control" placeholder="e.g. Client flexible on morning slot" />
+        </div>
+        <div style="display: flex; gap: 10px; justify-content: flex-end;">
+          <button type="button" class="btn btn-secondary" onclick="closeWatchlistModal()">Cancel</button>
+          <button type="submit" class="btn btn-primary">Save Watchlist Alert</button>
+        </div>
+      </form>
+    </div>
   </div>
 
   <!-- Toast Container -->

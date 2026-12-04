@@ -77,7 +77,7 @@ function initNavigation() {
 
 function getHashPage() {
   const hash = window.location.hash.replace("#", "").trim();
-  const validPages = ["overview", "predictor", "trends", "alternatives", "insights", "admin", "about"];
+  const validPages = ["overview", "predictor", "trends", "alternatives", "watchlist", "insights", "admin", "about"];
   return validPages.includes(hash) ? hash : null;
 }
 
@@ -86,7 +86,7 @@ function navigateToPage(pageId) {
 }
 
 function renderPage(pageId, pushState = true) {
-  const validPages = ["overview", "predictor", "trends", "alternatives", "insights", "admin", "about"];
+  const validPages = ["overview", "predictor", "trends", "alternatives", "watchlist", "insights", "admin", "about"];
   if (!validPages.includes(pageId)) pageId = "overview";
 
   // Update DOM classes for smooth slide & fade transitions
@@ -114,6 +114,7 @@ function renderPage(pageId, pushState = true) {
     predictor: "Price Predictor",
     trends: "Booking Trends",
     alternatives: "Cheaper Alternatives",
+    watchlist: "Fare Watchlist",
     insights: "Fare Insights",
     admin: "Admin Dashboard",
     about: "About & Methodology"
@@ -136,6 +137,8 @@ function renderPage(pageId, pushState = true) {
     triggerTrendAnalysis();
   } else if (pageId === "alternatives") {
     triggerAlternativesScan();
+  } else if (pageId === "watchlist") {
+    loadWatchlistItems();
   } else if (pageId === "admin") {
     loadAdminMetrics();
   }
@@ -1361,6 +1364,9 @@ function initSmartPrediction() {
         selectFlightOption(currentSmartOptions[0]);
       }
 
+      // Fetch Flexible +/- 2 Days Matrix
+      fetchFlexibleDates(source, dest, travelDate);
+
       showToast(`Found ${currentSmartOptions.length} valid flight combinations for ${source} → ${dest} (${travelDate}).`, "info");
     } catch (err) {
       console.error("Smart Search Error:", err);
@@ -1594,6 +1600,9 @@ async function selectFlightOption(opt) {
   } catch (e) {
     console.warn("Advisor fetch failed for option:", e);
   }
+
+  // Fetch ML Feature Drivers ("Why This Price?")
+  fetchFareExplanation(opt);
 }
 
 async function submitUserFeedback(rating) {
@@ -1681,6 +1690,28 @@ async function loadAdminMetrics() {
             <td style="padding: 10px 12px;"><span class="badge-tag ${act.mode === 'Smart' ? 'emerald' : 'amber'}" style="font-size: 10px;">${act.mode}</span></td>
             <td style="padding: 10px 12px; color: #334155;">${act.airline}</td>
             <td style="padding: 10px 12px; font-weight: 800; color: #2563EB;">₹ ${act.price.toLocaleString("en-IN")}</td>
+          </tr>
+        `).join("");
+      }
+    }
+
+    // Render Admin Feedback Moderation Table
+    const fbBody = document.getElementById("adminFeedbackModerationBody");
+    if (fbBody) {
+      const fbList = data.recent_feedback || [];
+      if (fbList.length === 0) {
+        fbBody.innerHTML = `<tr><td colspan="5" style="padding: 24px; text-align: center; color: #94A3B8;">No feedback entries recorded yet.</td></tr>`;
+      } else {
+        fbBody.innerHTML = fbList.map(fb => `
+          <tr style="border-bottom: 1px solid #F1F5F9;">
+            <td style="padding: 10px 12px; color: #64748B;">#${fb.feedback_id}</td>
+            <td style="padding: 10px 12px;"><span class="badge-tag ${fb.feedback_rating === 'Yes' ? 'emerald' : 'amber'}" style="font-size: 11px;">${fb.feedback_rating}</span></td>
+            <td style="padding: 10px 12px; color: #334155;">${fb.feedback_comments || '—'}</td>
+            <td style="padding: 10px 12px;"><span class="badge-tag" style="background: #EEF2FF; color: #3730A3; font-size: 11px;">${fb.admin_status || 'PENDING'}</span></td>
+            <td style="padding: 10px 12px; display: flex; gap: 6px;">
+              <button type="button" class="btn btn-secondary" onclick="moderateFeedback(${fb.feedback_id}, 'RESOLVED')" style="padding: 4px 8px; font-size: 11px;">✓ Resolve</button>
+              <button type="button" class="btn btn-secondary" onclick="deleteFeedbackAdmin(${fb.feedback_id})" style="padding: 4px 8px; font-size: 11px; color: #DC2626;">🗑 Delete</button>
+            </td>
           </tr>
         `).join("");
       }
@@ -1791,3 +1822,244 @@ document.addEventListener("DOMContentLoaded", () => {
     });
 });
 
+
+
+// ============================================================
+// PHASE 2 & 3: ROLE SWITCHER, WATCHLIST CRUD, EXPLAINABILITY & FLEX DATES
+// ============================================================
+
+function switchActiveRole(role) {
+  showToast(`Switched view context to: ${role}`, "info");
+  if (role === "Airline Analyst") {
+    navigateToPage("insights");
+  } else if (role === "Project Admin") {
+    navigateToPage("admin");
+  } else if (role === "Travel Agent") {
+    navigateToPage("predictor");
+  } else {
+    navigateToPage("predictor");
+  }
+}
+
+async function fetchFareExplanation(opt) {
+  const box = document.getElementById("detailExplainBox");
+  const list = document.getElementById("detailExplainList");
+  if (!box || !list) return;
+  try {
+    const res = await fetch(`${API_BASE_URL}/explain-fare`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        airline: opt.airline,
+        source_city: opt.source_city,
+        departure_time: opt.departure_time,
+        stops: opt.stops === 0 ? "zero" : (opt.stops === 1 ? "one" : "two_or_more"),
+        arrival_time: opt.arrival_time,
+        destination_city: opt.destination_city,
+        flight_class: opt.flight_class,
+        duration: opt.duration,
+        days_left: opt.days_left
+      })
+    });
+    if (!res.ok) return;
+    const data = await res.json();
+    box.style.display = "block";
+    list.innerHTML = data.drivers.map(d => {
+      const sign = d.impact >= 0 ? "+" : "-";
+      const color = d.impact > 0 ? "#DC2626" : "#059669";
+      return `<div style="display:flex; justify-content:space-between; align-items:center;">
+        <span style="color:#475569;">${d.factor}</span>
+        <strong style="color:${color};">${sign}₹ ${Math.abs(Math.round(d.impact)).toLocaleString("en-IN")}</strong>
+      </div>`;
+    }).join("");
+  } catch (e) {
+    console.warn("Explain fare error:", e);
+  }
+}
+
+async function fetchFlexibleDates(source, dest, travelDate) {
+  const card = document.getElementById("flexibleDatesCard");
+  const strip = document.getElementById("flexibleDatesStrip");
+  if (!card || !strip) return;
+  try {
+    const res = await fetch(`${API_BASE_URL}/flexible-dates`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ source_city: source, destination_city: dest, travel_date: travelDate })
+    });
+    if (!res.ok) return;
+    const data = await res.json();
+    card.style.display = "block";
+    strip.innerHTML = data.dates.map(d => {
+      if (!d.available) {
+        return `<div style="padding:8px 10px; border-radius:8px; background:#F1F5F9; border:1px solid #E2E8F0; text-align:center; opacity:0.6;">
+          <div style="font-size:11px; color:#64748B;">${d.travel_date}</div>
+          <div style="font-size:12px; font-weight:700; color:#94A3B8;">Out of window</div>
+        </div>`;
+      }
+      const activeStyle = d.is_selected ? "border:2px solid #2563EB; background:#EFF6FF;" : "border:1px solid #E2E8F0; background:#FFFFFF;";
+      return `<button type="button" onclick="shiftSmartDate('${d.travel_date}')" style="${activeStyle} padding:8px 10px; border-radius:8px; text-align:center; cursor:pointer;">
+        <div style="font-size:11px; color:#64748B; font-weight:600;">${d.travel_date}</div>
+        <div style="font-size:14px; font-weight:800; color:#0F172A; margin-top:2px;">₹ ${d.lowest_price.toLocaleString("en-IN")}</div>
+      </button>`;
+    }).join("");
+  } catch (e) {
+    console.warn("Flexible dates error:", e);
+  }
+}
+
+function shiftSmartDate(newDate) {
+  const el = document.getElementById("smart_travel_date");
+  const form = document.getElementById("smartFlightForm");
+  if (el && form) {
+    el.value = newDate;
+    el.dispatchEvent(new Event("change"));
+    form.dispatchEvent(new Event("submit"));
+  }
+}
+
+function openWatchlistModalFromSmart() {
+  if (!activeSelectedFlight) {
+    showToast("Please select a flight option first.", "error");
+    return;
+  }
+  const modal = document.getElementById("watchlistModal");
+  const summary = document.getElementById("wlFlightSummary");
+  const targetInput = document.getElementById("wlTargetPrice");
+  const roleSelect = document.getElementById("wlRoleType");
+  const activeRole = document.getElementById("activeRoleSelector")?.value;
+
+  if (summary) {
+    summary.textContent = `${activeSelectedFlight.airline} • ${activeSelectedFlight.source_city} → ${activeSelectedFlight.destination_city} • Est. ₹${activeSelectedFlight.predicted_price.toLocaleString("en-IN")}`;
+  }
+  if (targetInput) {
+    targetInput.value = Math.max(500, Math.round(activeSelectedFlight.predicted_price * 0.92));
+  }
+  if (roleSelect && (activeRole === "Traveller" || activeRole === "Travel Agent")) {
+    roleSelect.value = activeRole;
+  }
+  if (modal) modal.style.display = "flex";
+}
+
+function closeWatchlistModal() {
+  const modal = document.getElementById("watchlistModal");
+  if (modal) modal.style.display = "none";
+}
+
+async function submitWatchlistForm(e) {
+  e.preventDefault();
+  if (!activeSelectedFlight) return;
+  const payload = {
+    traveler_name: document.getElementById("wlTravelerName").value.trim() || "Guest Traveler",
+    role_type: document.getElementById("wlRoleType").value,
+    source_city: activeSelectedFlight.source_city,
+    destination_city: activeSelectedFlight.destination_city,
+    travel_date: activeSelectedFlight.travel_date || formatLocalDateISO(new Date()),
+    airline: activeSelectedFlight.airline,
+    flight_class: activeSelectedFlight.flight_class,
+    stops: activeSelectedFlight.stops,
+    departure_time: activeSelectedFlight.departure_time,
+    initial_predicted_price: activeSelectedFlight.predicted_price,
+    target_price: parseFloat(document.getElementById("wlTargetPrice").value),
+    notes: document.getElementById("wlNotes").value.trim() || null
+  };
+
+  try {
+    const res = await fetch(`${API_BASE_URL}/watchlist`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload)
+    });
+    if (!res.ok) {
+      const err = await res.json();
+      throw new Error(err.detail || "Failed to save watchlist.");
+    }
+    closeWatchlistModal();
+    showToast("Saved to Fare Watchlist!", "info");
+  } catch (err) {
+    showToast(err.message, "error");
+  }
+}
+
+async function loadWatchlistItems() {
+  const tbody = document.getElementById("watchlistTableBody");
+  const roleFilter = document.getElementById("watchlistRoleFilter")?.value || "";
+  if (!tbody) return;
+  try {
+    const url = roleFilter ? `${API_BASE_URL}/watchlist?role_type=${encodeURIComponent(roleFilter)}` : `${API_BASE_URL}/watchlist`;
+    const res = await fetch(url);
+    if (!res.ok) throw new Error("Failed to load watchlist");
+    const data = await res.json();
+    if (!data.items || data.items.length === 0) {
+      tbody.innerHTML = `<tr><td colspan="8" style="padding: 28px; text-align: center; color: #94A3B8;">No saved watchlist items yet. Use "🔔 Save to Fare Watchlist" on any predicted flight.</td></tr>`;
+      return;
+    }
+    tbody.innerHTML = data.items.map(item => {
+      const reached = item.target_reached || item.status === "TARGET_REACHED";
+      const badgeClass = reached ? "emerald" : "amber";
+      const badgeText = reached ? "TARGET REACHED" : `₹${Math.abs(Math.round(item.price_delta)).toLocaleString("en-IN")} above target`;
+      return `<tr style="border-bottom: 1px solid #F1F5F9;">
+        <td style="padding: 10px 12px;"><strong>${item.traveler_name}</strong><br><span style="font-size:11px; color:#64748B;">${item.role_type}</span></td>
+        <td style="padding: 10px 12px;"><strong>${item.airline}</strong> (${item.flight_class})<br><span style="font-size:11px; color:#64748B;">${item.source_city} → ${item.destination_city}</span></td>
+        <td style="padding: 10px 12px;">${item.travel_date}</td>
+        <td style="padding: 10px 12px;">₹ ${Number(item.initial_predicted_price).toLocaleString("en-IN")}</td>
+        <td style="padding: 10px 12px; font-weight:800; color:#2563EB;">₹ ${Number(item.current_predicted_price).toLocaleString("en-IN")}</td>
+        <td style="padding: 10px 12px; font-weight:700;">₹ ${Number(item.target_price).toLocaleString("en-IN")}</td>
+        <td style="padding: 10px 12px;"><span class="badge-tag ${badgeClass}" style="font-size:10.5px;">${badgeText}</span></td>
+        <td style="padding: 10px 12px; display:flex; gap:6px;">
+          <button type="button" class="btn btn-secondary" onclick="editWatchlistTarget(${item.watchlist_id}, ${item.target_price})" style="padding:4px 8px; font-size:11px;">✏️ Edit</button>
+          <button type="button" class="btn btn-secondary" onclick="deleteWatchlistItem(${item.watchlist_id})" style="padding:4px 8px; font-size:11px; color:#DC2626;">🗑 Delete</button>
+        </td>
+      </tr>`;
+    }).join("");
+  } catch (err) {
+    console.error("Watchlist load error:", err);
+  }
+}
+
+async function editWatchlistTarget(id, currentTarget) {
+  const nextVal = prompt("Enter new Target Alert Fare (₹ INR):", currentTarget);
+  if (nextVal === null) return;
+  const parsed = parseFloat(nextVal);
+  if (isNaN(parsed) || parsed <= 0) {
+    showToast("Invalid target price.", "error");
+    return;
+  }
+  const res = await fetch(`${API_BASE_URL}/watchlist/${id}`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ target_price: parsed, status: "ACTIVE" })
+  });
+  if (res.ok) {
+    showToast("Watchlist target updated!", "info");
+    loadWatchlistItems();
+  }
+}
+
+async function deleteWatchlistItem(id) {
+  const res = await fetch(`${API_BASE_URL}/watchlist/${id}`, { method: "DELETE" });
+  if (res.ok) {
+    showToast("Watchlist item deleted.", "info");
+    loadWatchlistItems();
+  }
+}
+
+async function moderateFeedback(id, status) {
+  const res = await fetch(`${API_BASE_URL}/admin/feedback/${id}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ admin_status: status })
+  });
+  if (res.ok) {
+    showToast(`Feedback #${id} marked ${status}.`, "info");
+    loadAdminMetrics();
+  }
+}
+
+async function deleteFeedbackAdmin(id) {
+  const res = await fetch(`${API_BASE_URL}/admin/feedback/${id}`, { method: "DELETE" });
+  if (res.ok) {
+    showToast(`Feedback #${id} deleted.`, "info");
+    loadAdminMetrics();
+  }
+}
