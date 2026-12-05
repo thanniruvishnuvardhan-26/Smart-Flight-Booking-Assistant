@@ -201,6 +201,10 @@ async function updateDynamicFlightCalculation() {
       if (midnightNotice) {
         midnightNotice.style.display = data.crosses_midnight ? "block" : "none";
       }
+      const layoverHint = document.getElementById("advLayoverHint");
+      if (layoverHint) {
+        layoverHint.style.display = (stops !== "zero") ? "block" : "none";
+      }
     }
   } catch (err) {
     console.warn("Auto-calculation lookup error:", err);
@@ -1468,6 +1472,7 @@ function renderSmartFlightCards(options, totalMatching = options.length) {
     const imgSrc = getAirlineImage(opt.airline);
     const depDisplay = formatSlotWithIcon(opt.departure_time);
     const arrDisplay = formatSlotWithIcon(opt.arrival_time);
+    const layoverNote = opt.stops > 0 ? ` <span style="font-size: 10.5px; color: #64748B;">(includes layover time)</span>` : "";
 
     return `
       <div class="card animate-card" onclick="selectFlightOptionByIndex(${idx})" style="padding: 14px 18px; cursor: pointer; border: 2px solid ${isSelected ? '#2563EB' : '#E2E8F0'}; background: ${isSelected ? '#F8FAFC' : '#FFFFFF'}; transition: all 0.2s;">
@@ -1482,7 +1487,7 @@ function renderSmartFlightCards(options, totalMatching = options.length) {
               </div>
               <div style="font-size: 12px; color: #475569; margin-top: 6px; line-height: 1.5;">
                 <div><strong>Departs:</strong> ${depDisplay}</div>
-                <div><strong>Arrives:</strong> ${arrDisplay} • ⏱️ <strong>${opt.duration} hrs</strong></div>
+                <div><strong>Arrives:</strong> ${arrDisplay} • ⏱️ <strong>${opt.duration} hrs</strong>${layoverNote}</div>
               </div>
             </div>
           </div>
@@ -1564,7 +1569,7 @@ async function selectFlightOption(opt) {
   if (stopsVal) stopsVal.textContent = opt.stops_label;
   if (depVal) depVal.textContent = formatSlotWithIcon(opt.departure_time);
   if (arrVal) arrVal.textContent = formatSlotWithIcon(opt.arrival_time);
-  if (durVal) durVal.textContent = `${opt.duration} hrs`;
+  if (durVal) durVal.textContent = opt.stops > 0 ? `${opt.duration} hrs (includes layover time)` : `${opt.duration} hrs`;
   if (daysVal) daysVal.textContent = opt.travel_date ? `${opt.travel_date} (${opt.days_left}d)` : `${opt.days_left} days prior`;
 
   // Reset feedback confirmation state
@@ -1594,7 +1599,9 @@ async function selectFlightOption(opt) {
       const advText = document.getElementById("detailAdvisorText");
       if (advBox && advText) {
         advBox.style.display = "block";
-        advText.textContent = `${adv.recommendation} (${adv.price_change_summary || ''})`;
+        advText.textContent = adv.price_change_summary
+          ? `${adv.recommendation} (${adv.price_change_summary})`
+          : adv.recommendation;
       }
     }
   } catch (e) {
