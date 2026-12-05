@@ -70,17 +70,17 @@ if LOOKUP_PATH.exists():
 
 # Load the trained Random Forest pipeline V2 (Trained on 300,153 rows with OneHotEncoded stops)
 if not MODEL_PATH.exists():
-    # Fallback to v1 if v2 is not found
-    MODEL_PATH = BACKEND_DIR / "flight_price_rf_pipeline.pkl"
-    print(f"[*] Fallback to {MODEL_PATH}")
+    raise FileNotFoundError(f"Required ML model not found: {MODEL_PATH}")
 
 model = joblib.load(MODEL_PATH)
 print(f"[*] Loaded ML model from {MODEL_PATH}")
 
-# Measured Test-set Performance Metrics for V2
-TEST_MAE = 1293.06
-TEST_RMSE = 2841.19
-TEST_R2 = 0.9843
+# Measured Random Forest Test-Set Evaluation Metrics (notebooks/ml.ipynb)
+TEST_MAE = 2748.92
+TEST_RMSE = 5213.15
+TEST_R2 = 0.9482
+ECONOMY_MAE = 1174.27
+BUSINESS_MAE = 6164.16
 
 # Available input options
 AVAILABLE_OPTIONS = {

@@ -1,9 +1,12 @@
 {
   "model_metadata": {
     "model_pipeline": "flight_price_rf_pipeline_v2.pkl",
-    "mae": 1293.06,
-    "rmse": 2841.19,
-    "r2": 0.9843,
+    "mae": 2748.92,
+    "rmse": 5213.15,
+    "r2": 0.9482,
+    "economy_mae": 1174.27,
+    "business_mae": 6164.16,
+    "evaluation_type": "Test-Set Evaluation (notebooks/ml.ipynb)",
     "includes_duration": true
   },
   "feature_importance": [
