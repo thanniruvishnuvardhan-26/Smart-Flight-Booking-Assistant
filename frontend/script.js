@@ -715,8 +715,15 @@ function initCheaperAlternatives() {
   }
 }
 
+function getActiveReferenceFlightData() {
+  if (appState.lastPrediction && appState.lastPrediction.flightData) {
+    return appState.lastPrediction.flightData;
+  }
+  return getFlightFormData();
+}
+
 async function triggerAlternativesScan() {
-  const flightData = getFlightFormData();
+  const flightData = getActiveReferenceFlightData();
   if (!validateCitySelection(flightData)) return;
 
   const altBtn = document.getElementById("runAlternativesBtn");
@@ -748,7 +755,8 @@ async function triggerAlternativesScan() {
       origPriceEl.textContent = `₹ ${data.original_price.toLocaleString("en-IN")}`;
     }
     if (routeLabelEl) {
-      routeLabelEl.textContent = `${flightData.source_city} → ${flightData.destination_city} (${flightData.airline})`;
+      const stopText = flightData.stops === "zero" || flightData.stops === 0 ? "Non-stop" : (flightData.stops === "one" || flightData.stops === 1 ? "1 Stop" : "2 Stops");
+      routeLabelEl.textContent = `${flightData.source_city} → ${flightData.destination_city} (${flightData.airline} • ${flightData.flight_class} • ${stopText})`;
     }
 
     // Render 3 groups with animated cards
@@ -1545,6 +1553,24 @@ function copyFareComparisonSummary() {
 
 async function selectFlightOption(opt) {
   activeSelectedFlight = opt;
+
+  // Sync active reference flight so Cheaper Alternatives & Booking Trends use the latest Smart Prediction selection
+  const normStops = opt.stops === 0 || opt.stops === "zero" ? "zero" : (opt.stops === 1 || opt.stops === "one" ? "one" : "two_or_more");
+  appState.lastPrediction = {
+    flightData: {
+      airline: opt.airline,
+      source_city: opt.source_city,
+      departure_time: opt.departure_time,
+      stops: normStops,
+      arrival_time: opt.arrival_time,
+      destination_city: opt.destination_city,
+      flight_class: opt.flight_class,
+      duration: opt.duration,
+      days_left: opt.days_left
+    },
+    predicted_price: opt.predicted_price,
+    source: "Smart"
+  };
 
   const titleEl = document.getElementById("detailFlightTitle");
   const priceVal = document.getElementById("detailPriceVal");
