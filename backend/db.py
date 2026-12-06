@@ -1,16 +1,24 @@
 """
 Database Management Module for Smart Flight Booking Assistant
-Uses MySQL (pymysql) directly with foreign keys, CHECK constraints, and full CRUD operations.
+Uses MySQL (pymysql) directly with automatic database creation,
+foreign keys, CHECK constraints, and full CRUD operations.
 Never requires user authentication or logins.
 """
 
 import os
+from pathlib import Path
+from decimal import Decimal
+from datetime import datetime, date
 from typing import Optional, List, Dict, Any
 
+from dotenv import load_dotenv
 import pymysql
 import pymysql.cursors
 
-# Environment configuration
+# Load .env from project root before reading MYSQL_* variables
+ENV_PATH = Path(__file__).resolve().parent.parent / ".env"
+load_dotenv(dotenv_path=ENV_PATH)
+
 DB_HOST = os.getenv("MYSQL_HOST", "localhost")
 DB_PORT = int(os.getenv("MYSQL_PORT", 3306))
 DB_USER = os.getenv("MYSQL_USER", "root")
@@ -18,23 +26,63 @@ DB_PASSWORD = os.getenv("MYSQL_PASSWORD", "")
 DB_NAME = os.getenv("MYSQL_DATABASE", "flight_booking_assistant")
 
 
+def _serialize_row(row: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
+    """Convert MySQL Decimal and datetime/date types to JSON-safe float/str."""
+    if row is None:
+        return None
+    out: Dict[str, Any] = {}
+    for k, v in dict(row).items():
+        if isinstance(v, Decimal):
+            out[k] = float(v)
+        elif isinstance(v, (datetime, date)):
+            out[k] = str(v)
+        else:
+            out[k] = v
+    return out
+
+
 class DatabaseManager:
     def __init__(self):
         self.use_mysql = True
+        self.tables_ready = False
         self.last_error: Optional[str] = None
         try:
+            self.ensure_database()
             self.ensure_tables()
+            self.tables_ready = True
             print(f"[*] Successfully connected to MySQL database: {DB_NAME} on {DB_HOST}:{DB_PORT}")
         except Exception as e:
             self.last_error = (
                 f"MySQL connection failed for {DB_USER}@{DB_HOST}:{DB_PORT}/{DB_NAME}: {e}. "
-                "Ensure MySQL Server is running and MYSQL_HOST/MYSQL_PORT/MYSQL_USER/MYSQL_PASSWORD/MYSQL_DATABASE are configured."
+                "Ensure MySQL Server is running and .env credentials (MYSQL_PASSWORD) are set."
             )
             print(f"[ERROR] {self.last_error}")
 
+    def ensure_database(self):
+        """Connect to MySQL server and create database if it does not exist."""
+        conn = pymysql.connect(
+            host=DB_HOST,
+            port=DB_PORT,
+            user=DB_USER,
+            password=DB_PASSWORD,
+            cursorclass=pymysql.cursors.DictCursor,
+            autocommit=True,
+            connect_timeout=3,
+        )
+        cursor = conn.cursor()
+        cursor.execute(
+            f"CREATE DATABASE IF NOT EXISTS `{DB_NAME}` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;"
+        )
+        cursor.close()
+        conn.close()
+
     def get_connection(self):
-        """Retrieve active MySQL database connection."""
+        """Retrieve active MySQL database connection (auto-initializing DB/tables if needed)."""
         try:
+            if not self.tables_ready:
+                self.ensure_database()
+                self.ensure_tables()
+                self.tables_ready = True
             return pymysql.connect(
                 host=DB_HOST,
                 port=DB_PORT,
@@ -48,12 +96,21 @@ class DatabaseManager:
         except Exception as e:
             raise RuntimeError(
                 f"MySQL connection error ({DB_USER}@{DB_HOST}:{DB_PORT}/{DB_NAME}): {e}. "
-                "Please start MySQL Server and verify your .env / environment credentials."
+                "Please start MySQL Server and verify your .env credentials."
             ) from e
 
     def ensure_tables(self):
         """Create normalized MySQL database tables if they do not exist."""
-        conn = self.get_connection()
+        conn = pymysql.connect(
+            host=DB_HOST,
+            port=DB_PORT,
+            user=DB_USER,
+            password=DB_PASSWORD,
+            database=DB_NAME,
+            cursorclass=pymysql.cursors.DictCursor,
+            autocommit=True,
+            connect_timeout=3,
+        )
         cursor = conn.cursor()
 
         cursor.execute("""
@@ -215,7 +272,7 @@ class DatabaseManager:
             (admin_status, admin_note, feedback_id),
         )
         cursor.execute("SELECT * FROM user_feedback WHERE feedback_id = %s", (feedback_id,))
-        updated = dict(cursor.fetchone())
+        updated = _serialize_row(cursor.fetchone())
         cursor.close()
         conn.close()
         return updated
@@ -276,7 +333,7 @@ class DatabaseManager:
             params.append(status)
         where_sql = (" WHERE " + " AND ".join(clauses)) if clauses else ""
         cursor.execute(f"SELECT * FROM fare_watchlists{where_sql} ORDER BY watchlist_id DESC", tuple(params))
-        rows = [dict(r) for r in cursor.fetchall()]
+        rows = [_serialize_row(r) for r in cursor.fetchall()]
         cursor.close()
         conn.close()
         return rows
@@ -288,7 +345,7 @@ class DatabaseManager:
         row = cursor.fetchone()
         cursor.close()
         conn.close()
-        return dict(row) if row else None
+        return _serialize_row(row)
 
     def update_watchlist_item(
         self,
@@ -319,7 +376,7 @@ class DatabaseManager:
             (new_target, new_status, new_notes, watchlist_id),
         )
         cursor.execute("SELECT * FROM fare_watchlists WHERE watchlist_id = %s", (watchlist_id,))
-        updated = dict(cursor.fetchone())
+        updated = _serialize_row(cursor.fetchone())
         cursor.close()
         conn.close()
         return updated
@@ -360,50 +417,50 @@ class DatabaseManager:
         cursor = conn.cursor()
 
         cursor.execute("SELECT COUNT(*) as count FROM search_activity")
-        metrics["total_searches"] = cursor.fetchone()["count"]
+        metrics["total_searches"] = int(cursor.fetchone()["count"])
 
         cursor.execute("SELECT search_mode, COUNT(*) as count FROM search_activity GROUP BY search_mode")
         for r in cursor.fetchall():
             if str(r["search_mode"]).lower() == "smart":
-                metrics["smart_searches"] = r["count"]
+                metrics["smart_searches"] = int(r["count"])
             else:
-                metrics["advanced_searches"] = r["count"]
+                metrics["advanced_searches"] = int(r["count"])
 
         cursor.execute("SELECT COUNT(*) as count FROM prediction_history")
-        metrics["total_predictions"] = cursor.fetchone()["count"]
+        metrics["total_predictions"] = int(cursor.fetchone()["count"])
 
         cursor.execute("SELECT COUNT(*) as count FROM fare_watchlists")
-        metrics["total_watchlist_items"] = cursor.fetchone()["count"]
+        metrics["total_watchlist_items"] = int(cursor.fetchone()["count"])
 
         cursor.execute("SELECT COUNT(*) as count FROM fare_watchlists WHERE status = 'TARGET_REACHED'")
-        metrics["target_reached_count"] = cursor.fetchone()["count"]
+        metrics["target_reached_count"] = int(cursor.fetchone()["count"])
 
         cursor.execute("SELECT source_city, COUNT(*) as count FROM search_activity GROUP BY source_city ORDER BY count DESC LIMIT 5")
-        metrics["top_sources"] = [{"city": r["source_city"], "count": r["count"]} for r in cursor.fetchall()]
+        metrics["top_sources"] = [{"city": r["source_city"], "count": int(r["count"])} for r in cursor.fetchall()]
 
         cursor.execute("SELECT destination_city, COUNT(*) as count FROM search_activity GROUP BY destination_city ORDER BY count DESC LIMIT 5")
-        metrics["top_destinations"] = [{"city": r["destination_city"], "count": r["count"]} for r in cursor.fetchall()]
+        metrics["top_destinations"] = [{"city": r["destination_city"], "count": int(r["count"])} for r in cursor.fetchall()]
 
         cursor.execute("SELECT source_city, destination_city, COUNT(*) as count FROM search_activity GROUP BY source_city, destination_city ORDER BY count DESC LIMIT 6")
         metrics["popular_routes"] = [
-            {"route": f"{r['source_city']} → {r['destination_city']}", "count": r["count"]}
+            {"route": f"{r['source_city']} → {r['destination_city']}", "count": int(r["count"])}
             for r in cursor.fetchall()
         ]
 
         cursor.execute("SELECT airline, COUNT(*) as count FROM prediction_history GROUP BY airline ORDER BY count DESC LIMIT 6")
-        metrics["popular_airlines"] = [{"airline": r["airline"], "count": r["count"]} for r in cursor.fetchall()]
+        metrics["popular_airlines"] = [{"airline": r["airline"], "count": int(r["count"])} for r in cursor.fetchall()]
 
         cursor.execute("SELECT stops, COUNT(*) as count FROM prediction_history GROUP BY stops")
         for r in cursor.fetchall():
             st = str(r["stops"])
             if st in metrics["stops_distribution"]:
-                metrics["stops_distribution"][st] = r["count"]
+                metrics["stops_distribution"][st] = int(r["count"])
 
         cursor.execute("SELECT feedback_rating, COUNT(*) as count FROM user_feedback GROUP BY feedback_rating")
         fb_total = 0
         for r in cursor.fetchall():
             rating = str(r["feedback_rating"]).lower()
-            cnt = r["count"]
+            cnt = int(r["count"])
             fb_total += cnt
             if rating in ("yes", "helpful", "good"):
                 metrics["feedback_summary"]["helpful"] += cnt
@@ -421,7 +478,7 @@ class DatabaseManager:
                 "timestamp": str(r["created_at"]),
                 "source": r["source_city"],
                 "destination": r["destination_city"],
-                "days_left": r["days_left"],
+                "days_left": int(r["days_left"]),
                 "mode": r["prediction_mode"],
                 "airline": r["airline"],
                 "price": float(r["predicted_price"]),
@@ -433,9 +490,7 @@ class DatabaseManager:
         ORDER BY feedback_id DESC LIMIT 15
         """)
         for r in cursor.fetchall():
-            d = dict(r)
-            d["created_at"] = str(d.get("created_at", ""))
-            metrics["recent_feedback"].append(d)
+            metrics["recent_feedback"].append(_serialize_row(r))
 
         cursor.close()
         conn.close()
