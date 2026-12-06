@@ -76,7 +76,17 @@ class TestAeroMetricsEndToEnd(unittest.TestCase):
         self.assertEqual(res.status_code, 200)
         data = res.json()
         self.assertGreater(data["predicted_price"], 0)
+        self.assertEqual(data["mae_used"], 1174.27)
+        self.assertAlmostEqual(data["upper_price"] - data["predicted_price"], 1174.27, places=2)
         self.assertIn("tree_uncertainty", data)
+
+        # Verify Business class uses BUSINESS_MAE (6164.16)
+        biz_payload = dict(payload, flight_class="Business")
+        biz_res = client.post("/predict", json=biz_payload)
+        self.assertEqual(biz_res.status_code, 200)
+        biz_data = biz_res.json()
+        self.assertEqual(biz_data["mae_used"], 6164.16)
+        self.assertAlmostEqual(biz_data["upper_price"] - biz_data["predicted_price"], 6164.16, places=2)
 
         exp = client.post("/explain-fare", json=payload)
         self.assertEqual(exp.status_code, 200)

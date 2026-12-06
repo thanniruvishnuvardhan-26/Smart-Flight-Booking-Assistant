@@ -82,6 +82,15 @@ TEST_R2 = 0.9482
 ECONOMY_MAE = 1174.27
 BUSINESS_MAE = 6164.16
 
+
+def get_class_mae(flight_class: Optional[str]) -> float:
+    """Return cabin-specific test-set MAE (Economy vs. Business), falling back to overall TEST_MAE."""
+    if flight_class == "Economy":
+        return ECONOMY_MAE
+    if flight_class == "Business":
+        return BUSINESS_MAE
+    return TEST_MAE
+
 # Available input options
 AVAILABLE_OPTIONS = {
     "airlines": [
@@ -422,8 +431,9 @@ def predict_price(flight: FlightDetails, mode: str = "Advanced"):
     }])
 
     prediction, tree_uncertainty = compute_prediction_and_uncertainty(input_data)
-    lower_price = round(max(0.0, prediction - TEST_MAE), 2)
-    upper_price = round(prediction + TEST_MAE, 2)
+    class_mae = get_class_mae(flight.flight_class)
+    lower_price = round(max(0.0, prediction - class_mae), 2)
+    upper_price = round(prediction + class_mae, 2)
     predicted_rounded = round(prediction, 2)
 
     # Map stops to integer 0, 1, or 2 for database
@@ -455,7 +465,8 @@ def predict_price(flight: FlightDetails, mode: str = "Advanced"):
         "predicted_price": predicted_rounded,
         "lower_price": lower_price,
         "upper_price": upper_price,
-        "mae": TEST_MAE,
+        "mae": class_mae,
+        "mae_used": class_mae,
         "tree_uncertainty": round(tree_uncertainty, 2),
         "model_spread_low": round(max(0.0, prediction - tree_uncertainty), 2),
         "model_spread_high": round(prediction + tree_uncertainty, 2),
@@ -576,9 +587,11 @@ def smart_prediction(req: SmartSearchRequest):
 
         for idx, p in enumerate(preds):
             pred_val = round(float(p), 2)
+            class_mae = get_class_mae(flight_options[idx]["flight_class"])
             flight_options[idx]["predicted_price"] = pred_val
-            flight_options[idx]["lower_price"] = round(max(0.0, pred_val - TEST_MAE), 2)
-            flight_options[idx]["upper_price"] = round(pred_val + TEST_MAE, 2)
+            flight_options[idx]["lower_price"] = round(max(0.0, pred_val - class_mae), 2)
+            flight_options[idx]["upper_price"] = round(pred_val + class_mae, 2)
+            flight_options[idx]["mae_used"] = class_mae
 
     # Sort results by lowest predicted price by default
     flight_options.sort(key=lambda x: x["predicted_price"])
